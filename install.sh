@@ -47,6 +47,15 @@ else
 	echo "blacklist xradio_wlan" > /etc/modprobe.d/wukongpi-xradio.conf
 fi
 
+# Hardware watchdog: the sunxi watchdog caps at 16 s, so 15 s is used; a hard
+# kernel hang then reboots the board instead of leaving it unreachable.
+if grep -q '^RuntimeWatchdogSec=' /etc/systemd/system.conf; then
+	sed -i 's/^RuntimeWatchdogSec=.*/RuntimeWatchdogSec=15/' /etc/systemd/system.conf
+else
+	sed -i '/^\[Manager\]/a RuntimeWatchdogSec=15' /etc/systemd/system.conf
+fi
+systemctl daemon-reexec 2>/dev/null || true
+
 # On 6.18 the expansion-board peripherals (IR, codec, USB2/3) are enabled
 # natively by the board DTS, so the configfs overlay unit is not needed.
 if systemctl list-unit-files | grep -q wukongpi-expansion-overlays.service; then

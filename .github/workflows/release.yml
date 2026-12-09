@@ -75,6 +75,9 @@ jobs:
           - Orange Pi Zero Interface board support built into the DTS
             (2x USB host, IR receiver, analog audio/mic)
 
+          > **Status: experimental.** Ethernet, Pi-hole, IR, audio and USB work.
+          > The XR819 WiFi driver is blacklisted until its 6.18 probe hang is fixed.
+
           ### Install on the Pi
 
           \`\`\`sh
@@ -102,4 +105,4 @@ jobs:
             linux-headers-*.deb
           fail_on_unmatched_files: false
           draft: false
-          prerelease: false
+          prerelease: true

@@ -58,3 +58,11 @@ physical access to distinguish.
 around the 5.15 patch series; adding a 6.18 target means replacing most of that
 plumbing. The board only really owns one DTS and one out-of-tree driver, so this
 repo carries those onto a stock stable kernel instead.
+
+## Update: board recovered
+
+The card was mounted on another machine, the driver blacklisted, `panic=10`
+added and the sunxi watchdog armed (`RuntimeWatchdogSec=15`). The board now
+boots 6.18.67 reliably with Ethernet, Pi-hole, IR, audio and USB working.
+WiFi remains disabled. The watchdog means a future hard hang self-recovers in
+~16 s instead of requiring physical access.

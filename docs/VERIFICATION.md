@@ -55,3 +55,27 @@ Two API groups were required beyond the initial port: `wake_tx_queue`
 (`ieee80211_handle_wake_tx_queue`) and the emulated channel-context ops
 (`ieee80211_emulate_*_chanctx`), both mandatory checks in
 `ieee80211_alloc_hw_nm()` since 6.9.
+
+## Recovery + hardening (after the WiFi hang)
+
+The board was recovered by editing the SD card offline:
+
+* `blacklist xradio_wlan` + `xradio_wlan.ko` renamed to `.disabled`
+* `panic=10` added to the kernel command line (`boot.scr` rebuilt)
+* `RuntimeWatchdogSec=15` — the sunxi watchdog caps at 16 s, so 40 s was
+  rejected; 15 s arms it ("Watchdog running with a hardware timeout of 16s")
+* `e2fsck -f -y` clean
+
+Boot after recovery:
+
+| Check | Result |
+|---|---|
+| Kernel | `6.18.67`, up and stable |
+| xradio | not loaded (blacklisted) |
+| Ethernet | `end0` `.89`/`.90`, 100 Mb/s |
+| Pi-hole / DNS | active, ms responses |
+| IR / audio / USB | `/dev/lirc0`, `H3 Audio Codec`, 8 root hubs |
+| Watchdog | armed, 16 s hardware timeout |
+| Boot | 21.9 s |
+| Load / temp | 0.02, 44 °C idle |
+| Failed units / oops | none |

@@ -1,5 +1,7 @@
 # Linux 6.18 LTS for the Wukong Pi (Allwinner H2+)
 
+![build](https://github.com/devilAPI/wukongpi-linux/actions/workflows/build.yml/badge.svg)
+
 Plain Linux 6.18.y LTS for the Wukong Pi — the Allwinner H2+ board in the
 Orange Pi Zero form factor — including the board device tree, the out-of-tree
 **XR819 (xradio)** WiFi driver ported to the 6.18 mac80211 API, and native
