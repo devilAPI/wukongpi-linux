@@ -1,5 +1,5 @@
---- a/ap.c
-+++ b/ap.c
+--- a/drivers/net/wireless/xradio/ap.c
++++ b/drivers/net/wireless/xradio/ap.c
 @@ -219,7 +219,7 @@
  	ap_printk(XRADIO_DBG_MSG, "%s mcast: %s.\n", __func__, 
  	          aid0_bit_set ? "ena" : "dis");
@@ -156,8 +156,8 @@
  	if (WARN_ON(!skb))
  		return;
  
---- a/main.c
-+++ b/main.c
+--- a/drivers/net/wireless/xradio/main.c
++++ b/drivers/net/wireless/xradio/main.c
 @@ -135,7 +135,11 @@
  	.add_interface     = xradio_add_interface,
  	.remove_interface  = xradio_remove_interface,
@@ -208,8 +208,8 @@
  	}
  	for (b = 0; b < XRWL_MAX_VIFS; b++) {				/* MRK 5.5a */
  		memcpy(hw_priv->addresses[b].addr, addr, ETH_ALEN);
---- a/pm.c
-+++ b/pm.c
+--- a/drivers/net/wireless/xradio/pm.c
++++ b/drivers/net/wireless/xradio/pm.c
 @@ -246,7 +246,7 @@
  
  static void xradio_pm_stay_awake_tmo(struct timer_list *t)
@@ -228,8 +228,8 @@
  	xradio_pm_deinit_common(pm);
  }
  
---- a/queue.c
-+++ b/queue.c
+--- a/drivers/net/wireless/xradio/queue.c
++++ b/drivers/net/wireless/xradio/queue.c
 @@ -161,7 +161,7 @@
  
  static void xradio_queue_gc(struct timer_list *t)
@@ -248,8 +248,8 @@
  	INIT_LIST_HEAD(&queue->free_pool);
  	kfree(queue->pool);
  	for (i = 0; i < XRWL_MAX_VIFS; i++) {
---- a/sta.c
-+++ b/sta.c
+--- a/drivers/net/wireless/xradio/sta.c
++++ b/drivers/net/wireless/xradio/sta.c
 @@ -118,7 +118,7 @@
  	return ret;
  }
@@ -330,8 +330,8 @@
  	bool ba_ena;
  
  
---- a/tx.c
-+++ b/tx.c
+--- a/drivers/net/wireless/xradio/tx.c
++++ b/drivers/net/wireless/xradio/tx.c
 @@ -1406,7 +1406,7 @@
  				txpriv->raw_link_id, txpriv->tid);
  		tx_policy_put(hw_priv, txpriv->rate_id);
@@ -341,8 +341,8 @@
  }
  
  #if defined(CONFIG_XRADIO_USE_EXTENSIONS)
---- a/wsm.c
-+++ b/wsm.c
+--- a/drivers/net/wireless/xradio/wsm.c
++++ b/drivers/net/wireless/xradio/wsm.c
 @@ -2616,7 +2616,7 @@
  		edca = &priv->edca.params[i];
  		score = ((edca->aifns + edca->cwMin) << 16) +
@@ -352,8 +352,8 @@
  		if (score < best && (winner < 0 || i != 3)) {
  			best = score;
  			winner = i;
---- a/ap.h
-+++ b/ap.h
+--- a/drivers/net/wireless/xradio/ap.h
++++ b/drivers/net/wireless/xradio/ap.h
 @@ -32,7 +32,7 @@
  void xradio_bss_info_changed(struct ieee80211_hw *dev,
  			     struct ieee80211_vif *vif,
@@ -363,8 +363,8 @@
  int xradio_ampdu_action(struct ieee80211_hw *hw,
  			struct ieee80211_vif *vif,
  			struct ieee80211_ampdu_params *params);
---- a/sta.h
-+++ b/sta.h
+--- a/drivers/net/wireless/xradio/sta.h
++++ b/drivers/net/wireless/xradio/sta.h
 @@ -34,14 +34,14 @@
  /* mac80211 API								*/
  
@@ -399,8 +399,8 @@
  
  void xradio_flush(struct ieee80211_hw *hw, struct ieee80211_vif *vif, u32 queues, bool drop);
  
---- a/xradio.h
-+++ b/xradio.h
+--- a/drivers/net/wireless/xradio/xradio.h
++++ b/drivers/net/wireless/xradio/xradio.h
 @@ -15,6 +15,7 @@
  #include <linux/wait.h>
  #include <linux/mutex.h>

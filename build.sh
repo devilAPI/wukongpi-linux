@@ -39,9 +39,11 @@ if [ ! -d drivers/net/wireless/xradio ]; then
 	cp "$ROOT"/vendor/xradio/*.c "$ROOT"/vendor/xradio/*.h drivers/net/wireless/xradio/
 	cp "$ROOT"/vendor/xradio/Makefile drivers/net/wireless/xradio/
 	sed 's/---help---/help/g' "$ROOT"/vendor/xradio/Kconfig > drivers/net/wireless/xradio/Kconfig
-	echo 'obj-$(CONFIG_WLAN_VENDOR_XRADIO) += xradio/' >> drivers/net/wireless/Makefile
-	sed -i '/source "drivers\/net\/wireless\/ti\/Kconfig"/a source "drivers/net/wireless/xradio/Kconfig"' \
-		drivers/net/wireless/Kconfig
+	grep -q 'obj-$(CONFIG_WLAN_VENDOR_XRADIO) += xradio/' drivers/net/wireless/Makefile || \
+		echo 'obj-$(CONFIG_WLAN_VENDOR_XRADIO) += xradio/' >> drivers/net/wireless/Makefile
+	grep -q 'source "drivers/net/wireless/xradio/Kconfig"' drivers/net/wireless/Kconfig || \
+		sed -i '/source "drivers\/net\/wireless\/ti\/Kconfig"/a source "drivers/net/wireless/xradio/Kconfig"' \
+			drivers/net/wireless/Kconfig
 	patch -p1 --forward < "$ROOT/patches/xradio-6.18-api.patch"
 fi
 
