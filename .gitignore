@@ -1,0 +1,15 @@
+# build outputs
+/linux/
+/stage/
+/build.log
+*.tar.gz
+*.sha256
+
+# loose base config copy (tracked copy lives in config/base.config)
+/config-5.15.93-sunxi
+
+# packaged debs
+/*.deb
+/*.buildinfo
+/*.changes
+/build2.log

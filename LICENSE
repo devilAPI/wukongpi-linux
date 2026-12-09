@@ -1,0 +1,22 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+Wukong Pi Linux 6.18 port
+Copyright (C) 2026 Felix (devilAPI)
+
+This project is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 2 only.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See the GNU General Public License for more details.
+
+The full text of GPL-2.0 is available at:
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+Exceptions / third-party material:
+  * dts/sun8i-h2-plus-wukongpi.dts is dual-licensed GPL-2.0+ / X11, following the
+    upstream Allwinner device-tree files it is derived from.
+  * vendor/xradio is the Allwinner XRadio XR819 driver (GPL-2.0), see
+    vendor/xradio/LICENSE and vendor/xradio/README.md.
+  * patches/* apply to the Linux kernel and are GPL-2.0.

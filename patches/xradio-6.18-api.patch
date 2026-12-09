@@ -1,0 +1,411 @@
+--- a/ap.c
++++ b/ap.c
+@@ -219,7 +219,7 @@
+ 	ap_printk(XRADIO_DBG_MSG, "%s mcast: %s.\n", __func__, 
+ 	          aid0_bit_set ? "ena" : "dis");
+ 
+-	skb = ieee80211_beacon_get_tim(priv->hw, priv->vif, &tim_offset, &tim_length);
++	skb = ieee80211_beacon_get_tim(priv->hw, priv->vif, &tim_offset, &tim_length, 0);
+ 	if (!skb) {
+ 		__xradio_flush(hw_priv, true, priv->if_id);
+ 		return -ENOENT;
+@@ -358,7 +358,7 @@
+ void xradio_bss_info_changed(struct ieee80211_hw *dev,
+ 			     struct ieee80211_vif *vif,
+ 			     struct ieee80211_bss_conf *info,
+-			     u32 changed)
++			     u64 changed)
+ {
+ 	struct xradio_common *hw_priv = dev->priv;
+ 	struct xradio_vif *priv = xrwl_get_vif_from_ieee80211(vif);
+@@ -377,9 +377,9 @@
+ 		struct wsm_arp_ipv4_filter filter = {0};
+ 		int i;
+ 		ap_printk(XRADIO_DBG_MSG, "[STA] BSS_CHANGED_ARP_FILTER cnt: %d\n",
+-		          info->arp_addr_cnt);
++		          vif->cfg.arp_addr_cnt);
+ 
+-		if (info->arp_addr_cnt){
++		if (vif->cfg.arp_addr_cnt){
+ 			if (vif->type == NL80211_IFTYPE_STATION)
+ 				filter.enable = (u32)XRADIO_ENABLE_ARP_FILTER_OFFLOAD;
+ 			else if (priv->join_status == XRADIO_JOIN_STATUS_AP)
+@@ -390,10 +390,10 @@
+ 
+ 		/* Currently only one IP address is supported by firmware.
+ 		 * In case of more IPs arp filtering will be disabled. */
+-		if (info->arp_addr_cnt > 0 &&
+-		    info->arp_addr_cnt <= WSM_MAX_ARP_IP_ADDRTABLE_ENTRIES) {
+-			for (i = 0; i < info->arp_addr_cnt; i++) {
+-				filter.ipv4Address[i] = info->arp_addr_list[i];
++		if (vif->cfg.arp_addr_cnt > 0 &&
++		    vif->cfg.arp_addr_cnt <= WSM_MAX_ARP_IP_ADDRTABLE_ENTRIES) {
++			for (i = 0; i < vif->cfg.arp_addr_cnt; i++) {
++				filter.ipv4Address[i] = vif->cfg.arp_addr_list[i];
+ 				ap_printk(XRADIO_DBG_NIY, "[STA]addr[%d]: 0x%X\n", i, filter.ipv4Address[i]);
+ 			}
+ 		} else
+@@ -442,7 +442,7 @@
+ 		priv->wep_default_key_id = -1;
+ 		wsm_unlock_tx(hw_priv);
+ 
+-		if (!info->assoc /* && !info->ibss_joined */) {
++		if (!vif->cfg.assoc /* && !info->ibss_joined */) {
+ 			priv->cqm_link_loss_count = XRADIO_LINK_LOSS_THOLD_DEF;
+ 			priv->cqm_beacon_loss_count = XRADIO_BSS_LOSS_THOLD_DEF;
+ 			priv->cqm_tx_failure_thold = 0;
+@@ -460,7 +460,7 @@
+ 		int i;
+ 		struct xradio_vif *tmp_priv;
+ 		ap_printk(XRADIO_DBG_NIY, "BSS_CHANGED_ASSOC.\n");
+-		if (info->assoc) { /* TODO: ibss_joined */
++		if (vif->cfg.assoc) { /* TODO: ibss_joined */
+ 			struct ieee80211_sta *sta = NULL;
+ 			if (info->dtim_period)
+ 				priv->join_dtim_period = info->dtim_period;
+@@ -476,9 +476,9 @@
+ 				/* TODO:COMBO:Change this once
+ 				* mac80211 changes are available */
+ 				BUG_ON(!hw_priv->channel);
+-				hw_priv->ht_oper.ht_cap = sta->ht_cap;
++				hw_priv->ht_oper.ht_cap = sta->deflink.ht_cap;
+ 				priv->bss_params.operationalRateSet =__cpu_to_le32(
+-				  xradio_rate_mask_to_wsm(hw_priv, sta->supp_rates[hw_priv->channel->band]));
++				  xradio_rate_mask_to_wsm(hw_priv, sta->deflink.supp_rates[hw_priv->channel->band]));
+ 				/* TODO by Icenowy: I think this may lead to some problems. */
+ //				hw_priv->ht_oper.channel_type   = info->channel_type;
+ 				hw_priv->ht_oper.operation_mode = info->ht_operation_mode;
+@@ -548,7 +548,7 @@
+ 			priv->bss_params.beaconLostCount = (priv->cqm_beacon_loss_count ?
+ 			  priv->cqm_beacon_loss_count : priv->cqm_link_loss_count);
+ 
+-			priv->bss_params.aid = info->aid;
++			priv->bss_params.aid = vif->cfg.aid;
+ 
+ 			if (priv->join_dtim_period < 1)
+ 				priv->join_dtim_period = 1;
+@@ -706,7 +706,7 @@
+ 	}
+ 
+ 	if (changed & (BSS_CHANGED_PS | BSS_CHANGED_ASSOC)) {
+-		if (!info->ps)
++		if (!vif->cfg.ps)
+ 			priv->powersave_mode.pmMode = WSM_PSM_ACTIVE;
+ 		else
+ 			priv->powersave_mode.pmMode = WSM_PSM_FAST_PS;
+@@ -861,7 +861,7 @@
+ 		container_of(work, struct xradio_vif, multicast_stop_work);
+ 
+ 	if (priv->aid0_bit_set) {
+-		del_timer_sync(&priv->mcast_timeout);
++		timer_delete_sync(&priv->mcast_timeout);
+ 		wsm_lock_tx(priv->hw_priv);
+ 		priv->aid0_bit_set = false;
+ 		xradio_set_tim_impl(priv, false);
+@@ -871,7 +871,7 @@
+ 
+ void xradio_mcast_timeout(struct timer_list *t)
+ {
+-	struct xradio_vif *priv = from_timer(priv, t, mcast_timeout);
++	struct xradio_vif *priv = timer_container_of(priv, t, mcast_timeout);
+ 
+ 	ap_printk(XRADIO_DBG_WARN, "Multicast delivery timeout.\n");
+ 	spin_lock_bh(&priv->ps_state_lock);
+@@ -938,7 +938,7 @@
+ 		}
+ 		spin_unlock_bh(&priv->ps_state_lock);
+ 		if (cancel_tmo)
+-			del_timer_sync(&priv->mcast_timeout);
++			timer_delete_sync(&priv->mcast_timeout);
+ 	} else {
+ 		spin_lock_bh(&priv->ps_state_lock);
+ 		xradio_ps_notify(priv, arg->link_id, arg->stop);
+@@ -966,7 +966,7 @@
+ 	if (priv->vif->p2p || hw_priv->channel->band == NL80211_BAND_5GHZ)
+ 		frame.rate = WSM_TRANSMIT_RATE_6;
+ 
+-	frame.skb = ieee80211_beacon_get(priv->hw, priv->vif);
++	frame.skb = ieee80211_beacon_get(priv->hw, priv->vif, 0);
+ 	if (WARN_ON(!frame.skb))
+ 		return -ENOMEM;
+ 
+@@ -1125,7 +1125,7 @@
+ 		.rate = 0xFF,
+ 	};
+ 
+-	frame.skb = ieee80211_nullfunc_get(priv->hw, priv->vif, false);
++	frame.skb = ieee80211_nullfunc_get(priv->hw, priv->vif, 0, false);
+ 	if (WARN_ON(!frame.skb))
+ 		return -ENOMEM;
+ 
+@@ -1234,7 +1234,7 @@
+ 
+ #ifndef HIDDEN_SSID
+ 	/* Get SSID */
+-	skb = ieee80211_beacon_get(priv->hw, priv->vif);
++	skb = ieee80211_beacon_get(priv->hw, priv->vif, 0);
+ 	if (WARN_ON(!skb)) {
+ 		ap_printk(XRADIO_DBG_ERROR,"%s, ieee80211_beacon_get failed\n", __func__);
+ 		return -ENOMEM;
+@@ -1559,7 +1559,7 @@
+ 		.count = 1,
+ 	};
+ 
+-	skb = ieee80211_beacon_get(priv->hw, priv->vif);
++	skb = ieee80211_beacon_get(priv->hw, priv->vif, 0);
+ 	if (WARN_ON(!skb))
+ 		return;
+ 
+--- a/main.c
++++ b/main.c
+@@ -135,7 +135,11 @@
+ 	.add_interface     = xradio_add_interface,
+ 	.remove_interface  = xradio_remove_interface,
+ 	.change_interface  = xradio_change_interface,
++	.add_chanctx       = ieee80211_emulate_add_chanctx,
++	.remove_chanctx    = ieee80211_emulate_remove_chanctx,
++	.change_chanctx    = ieee80211_emulate_change_chanctx,
+ 	.tx                = xradio_tx,
++	.wake_tx_queue     = ieee80211_handle_wake_tx_queue,
+ 	.hw_scan           = xradio_hw_scan,
+ #ifdef ROAM_OFFLOAD
+ 	.sched_scan_start  = xradio_hw_sched_scan_start,
+@@ -432,7 +436,7 @@
+ 	struct xradio_common *hw_priv = dev->priv;
+ 
+ 	cancel_work_sync(&hw_priv->query_work);
+-	del_timer_sync(&hw_priv->ba_timer);
++	timer_delete_sync(&hw_priv->ba_timer);
+ 	mutex_destroy(&hw_priv->wsm_oper_lock);
+ 	mutex_destroy(&hw_priv->conf_mutex);
+ 	mutex_destroy(&hw_priv->wsm_cmd_mux);
+@@ -502,8 +506,7 @@
+ 	u8 b;		/* MRK 5.5a */
+ 	struct ieee80211_hw *dev;
+ 	struct xradio_common *hw_priv;
+-	unsigned char randomaddr[ETH_ALEN];
+-	const unsigned char *addr = NULL;
++	unsigned char addr[ETH_ALEN] = {0};
+ 
+ 	//init xradio_common
+ 	dev = xradio_init_common(sizeof(struct xradio_common));
+@@ -517,13 +520,12 @@
+ 	sdio_set_drvdata(func, hw_priv);
+ 
+ 	// fill in mac addresses
+-	if (hw_priv->pdev->of_node) {
+-		addr = of_get_mac_address(hw_priv->pdev->of_node);
+-	}
+-	if (!addr) {
++	if (hw_priv->pdev->of_node)
++		of_get_mac_address(hw_priv->pdev->of_node, addr);
++
++	if (!is_valid_ether_addr(addr)) {
+ 		dev_warn(hw_priv->pdev, "no mac address provided, using random\n");
+-		eth_random_addr(randomaddr);
+-		addr = randomaddr;
++		eth_random_addr(addr);
+ 	}
+ 	for (b = 0; b < XRWL_MAX_VIFS; b++) {				/* MRK 5.5a */
+ 		memcpy(hw_priv->addresses[b].addr, addr, ETH_ALEN);
+--- a/pm.c
++++ b/pm.c
+@@ -246,7 +246,7 @@
+ 
+ static void xradio_pm_stay_awake_tmo(struct timer_list *t)
+ {
+-	struct xradio_pm_state *pm = from_timer(pm, t, stay_awake);
++	struct xradio_pm_state *pm = timer_container_of(pm, t, stay_awake);
+ 	(void)pm;
+ }
+ 
+@@ -266,7 +266,7 @@
+ 
+ void xradio_pm_deinit(struct xradio_pm_state *pm)
+ {
+-	del_timer_sync(&pm->stay_awake);
++	timer_delete_sync(&pm->stay_awake);
+ 	xradio_pm_deinit_common(pm);
+ }
+ 
+--- a/queue.c
++++ b/queue.c
+@@ -161,7 +161,7 @@
+ 
+ static void xradio_queue_gc(struct timer_list *t)
+ {
+-	struct xradio_queue *queue = from_timer(queue, t, gc);
++	struct xradio_queue *queue = timer_container_of(queue, t, gc);
+ 
+ 	LIST_HEAD(list);
+ 
+@@ -319,7 +319,7 @@
+ 	int i;
+ 
+ 	xradio_queue_clear(queue, XRWL_ALL_IFS);
+-	del_timer_sync(&queue->gc);
++	timer_delete_sync(&queue->gc);
+ 	INIT_LIST_HEAD(&queue->free_pool);
+ 	kfree(queue->pool);
+ 	for (i = 0; i < XRWL_MAX_VIFS; i++) {
+--- a/sta.c
++++ b/sta.c
+@@ -118,7 +118,7 @@
+ 	return ret;
+ }
+ 
+-void xradio_stop(struct ieee80211_hw *dev)
++void xradio_stop(struct ieee80211_hw *dev, bool suspend)
+ {
+ 	struct xradio_common *hw_priv = dev->priv;
+ 	struct xradio_vif *priv = NULL;
+@@ -137,7 +137,7 @@
+ 	cancel_delayed_work_sync(&hw_priv->scan.probe_work);
+ 	cancel_delayed_work_sync(&hw_priv->scan.timeout);
+ 	flush_workqueue(hw_priv->workqueue);
+-	del_timer_sync(&hw_priv->ba_timer);
++	timer_delete_sync(&hw_priv->ba_timer);
+ 
+ 	mutex_lock(&hw_priv->conf_mutex);
+ 
+@@ -168,7 +168,7 @@
+ 		cancel_delayed_work_sync(&priv->bss_loss_work);
+ 		cancel_delayed_work_sync(&priv->connection_loss_work);
+ 		cancel_delayed_work_sync(&priv->link_id_gc_work);
+-		del_timer_sync(&priv->mcast_timeout);
++		timer_delete_sync(&priv->mcast_timeout);
+ 	}
+ 
+ 	wsm_unlock_tx(hw_priv);
+@@ -344,7 +344,7 @@
+ 	cancel_delayed_work_sync(&priv->set_cts_work);
+ 	cancel_delayed_work_sync(&priv->pending_offchanneltx_work);
+ 
+-	del_timer_sync(&priv->mcast_timeout);
++	timer_delete_sync(&priv->mcast_timeout);
+ 	/* TODO:COMBO: May be reset of these variables "delayed_link_loss and
+ 	 * join_status to default can be removed as dev_priv will be freed by
+ 	 * mac80211 */
+@@ -396,7 +396,7 @@
+ 	return ret;
+ }
+ 
+-int xradio_config(struct ieee80211_hw *dev, u32 changed)
++int xradio_config(struct ieee80211_hw *dev, int radio_idx, u32 changed)
+ {
+ 	int ret = 0;
+ 	struct xradio_common *hw_priv = dev->priv;
+@@ -698,6 +698,7 @@
+ }
+ 
+ int xradio_conf_tx(struct ieee80211_hw *dev, struct ieee80211_vif *vif,
++                   unsigned int link_id,
+                    u16 queue, const struct ieee80211_tx_queue_params *params)
+ {
+ 	struct xradio_common *hw_priv = dev->priv;
+@@ -823,7 +824,7 @@
+ 	wsm_unlock_tx(hw_priv);
+ }
+ 
+-int xradio_set_rts_threshold(struct ieee80211_hw *hw, u32 value)
++int xradio_set_rts_threshold(struct ieee80211_hw *hw, int radio_idx, u32 value)
+ {
+ 	struct xradio_common *hw_priv = hw->priv;
+ 	int ret = 0;
+@@ -1600,7 +1601,7 @@
+ 	priv->ht_compat_cnt = 0;
+ #endif
+ 
+-	del_timer_sync(&hw_priv->ba_timer);
++	timer_delete_sync(&hw_priv->ba_timer);
+ 	mutex_lock(&hw_priv->conf_mutex);
+ 	if (unlikely(atomic_read(&hw_priv->scan.in_progress))) {
+ 		if (atomic_xchg(&priv->delayed_unjoin, 1)) {
+@@ -1790,7 +1791,7 @@
+ 
+ void xradio_ba_timer(struct timer_list *t)
+ {
+-	struct xradio_common *hw_priv = from_timer(hw_priv, t, ba_timer);
++	struct xradio_common *hw_priv = timer_container_of(hw_priv, t, ba_timer);
+ 	bool ba_ena;
+ 
+ 
+--- a/tx.c
++++ b/tx.c
+@@ -1406,7 +1406,7 @@
+ 				txpriv->raw_link_id, txpriv->tid);
+ 		tx_policy_put(hw_priv, txpriv->rate_id);
+ 	}
+-	ieee80211_tx_status(hw_priv->hw, skb);
++	ieee80211_tx_status_ni(hw_priv->hw, skb);
+ }
+ 
+ #if defined(CONFIG_XRADIO_USE_EXTENSIONS)
+--- a/wsm.c
++++ b/wsm.c
+@@ -2616,7 +2616,7 @@
+ 		edca = &priv->edca.params[i];
+ 		score = ((edca->aifns + edca->cwMin) << 16) +
+ 				(edca->cwMax - edca->cwMin) *
+-				(prandom_u32() & 0xFFFF);
++				(get_random_u32() & 0xFFFF);
+ 		if (score < best && (winner < 0 || i != 3)) {
+ 			best = score;
+ 			winner = i;
+--- a/ap.h
++++ b/ap.h
+@@ -32,7 +32,7 @@
+ void xradio_bss_info_changed(struct ieee80211_hw *dev,
+ 			     struct ieee80211_vif *vif,
+ 			     struct ieee80211_bss_conf *info,
+-			     u32 changed);
++			     u64 changed);
+ int xradio_ampdu_action(struct ieee80211_hw *hw,
+ 			struct ieee80211_vif *vif,
+ 			struct ieee80211_ampdu_params *params);
+--- a/sta.h
++++ b/sta.h
+@@ -34,14 +34,14 @@
+ /* mac80211 API								*/
+ 
+ int xradio_start(struct ieee80211_hw *dev);
+-void xradio_stop(struct ieee80211_hw *dev);
++void xradio_stop(struct ieee80211_hw *dev, bool suspend);
+ int xradio_add_interface(struct ieee80211_hw *dev, struct ieee80211_vif *vif);
+ void xradio_remove_interface(struct ieee80211_hw *dev, struct ieee80211_vif *vif);
+ int xradio_change_interface(struct ieee80211_hw *dev,
+                             struct ieee80211_vif *vif,
+                             enum nl80211_iftype new_type,
+                             bool p2p);
+-int xradio_config(struct ieee80211_hw *dev, u32 changed);
++int xradio_config(struct ieee80211_hw *dev, int radio_idx, u32 changed);
+ int xradio_change_interface(struct ieee80211_hw *dev,
+                             struct ieee80211_vif *vif,
+                             enum nl80211_iftype new_type,
+@@ -51,6 +51,7 @@
+                              unsigned int *total_flags,
+                              u64 multicast);
+ int xradio_conf_tx(struct ieee80211_hw *dev, struct ieee80211_vif *vif,
++                   unsigned int link_id,
+                    u16 queue, const struct ieee80211_tx_queue_params *params);
+ int xradio_get_stats(struct ieee80211_hw *dev,
+                      struct ieee80211_low_level_stats *stats);
+@@ -58,7 +59,7 @@
+ int xradio_get_tx_stats(struct ieee80211_hw *dev,
+ 			struct ieee80211_tx_queue_stats *stats);
+ */
+-int xradio_set_rts_threshold(struct ieee80211_hw *hw, u32 value);
++int xradio_set_rts_threshold(struct ieee80211_hw *hw, int radio_idx, u32 value);
+ 
+ void xradio_flush(struct ieee80211_hw *hw, struct ieee80211_vif *vif, u32 queues, bool drop);
+ 
+--- a/xradio.h
++++ b/xradio.h
+@@ -15,6 +15,7 @@
+ #include <linux/wait.h>
+ #include <linux/mutex.h>
+ #include <linux/workqueue.h>
++#include <linux/timer.h>
+ #include <linux/sched.h>
+ #include <linux/atomic.h>
+ #include <net/mac80211.h>

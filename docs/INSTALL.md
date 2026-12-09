@@ -1,0 +1,71 @@
+# Install, verify, roll back
+
+The Pi boots from `boot.scr`, which loads **fixed paths**:
+
+```
+/boot/zImage
+/boot/dtb/sun8i-h2-plus-wukongpi.dtb
+```
+
+There is no initramfs and no distro kernel-package integration, so installing a
+kernel means replacing those two files plus `/lib/modules/<version>`.
+
+## Install
+
+Copy `wukongpi-6.18-kernel.tar.gz` and `install.sh` to the Pi, then:
+
+```sh
+tar xzf wukongpi-6.18-kernel.tar.gz -C payload
+sudo KVER=6.18.67 ./install.sh payload
+sudo reboot
+```
+
+What the installer does:
+
+1. Backs up `zImage` → `/boot/zImage.pre-6.18`.
+2. Backs up the DTB → `/boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18`.
+3. Copies the new `zImage`, DTB, `config-*`, `System.map-*`.
+4. Replaces `/lib/modules/6.18.67` and runs `depmod`.
+5. Disables `wukongpi-expansion-overlays.service` — on 6.18 the expansion-board
+   peripherals are enabled natively by the DTS, so the runtime configfs overlays
+   must not be applied a second time.
+6. Writes `/boot/rollback-6.18.sh`.
+
+## Verify after boot
+
+```sh
+uname -r                       # 6.18.67
+dmesg | grep -i xradio         # xradio driver probe
+ls /dev/lirc0                  # IR receiver from the interface board
+cat /proc/asound/cards         # "H3 Audio Codec"
+lsusb -t                       # 3 host controllers / 6 root hubs
+ip -br link                    # end0 + wlan0
+systemctl is-active pihole-FTL
+```
+
+## Roll back
+
+If the board boots the new kernel but something is wrong:
+
+```sh
+sudo /boot/rollback-6.18.sh
+sudo reboot
+```
+
+If the board does **not** come back at all, power it off, put the SD card in
+another machine and restore the two files:
+
+```sh
+cp /boot/zImage.pre-6.18 /boot/zImage
+cp /boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18 /boot/dtb/sun8i-h2-plus-wukongpi.dtb
+```
+
+A serial console on `ttyS0` (115200 8N1) shows the whole boot and is the fastest
+way to see what failed.
+
+## Notes
+
+* The XR819 firmware is already on the image in `/lib/firmware/xr819/` and is
+  reused as-is.
+* File system needs ~150 MB free for the new modules.
+* U-Boot is not touched.

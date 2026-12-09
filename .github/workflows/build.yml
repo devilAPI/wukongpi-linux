@@ -1,0 +1,67 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      kernel_version:
+        description: "Kernel tag to build (e.g. v6.18.67)"
+        required: false
+        default: "v6.18.67"
+
+permissions:
+  contents: read
+
+env:
+  KV: ${{ github.event.inputs.kernel_version || 'v6.18.67' }}
+
+jobs:
+  kernel:
+    name: "Linux ${{ github.event.inputs.kernel_version || 'v6.18.67' }} (armhf)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross toolchain and build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf \
+            bison flex libssl-dev libelf-dev bc kmod device-tree-compiler \
+            git ca-certificates xz-utils patch
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: kernel-${{ env.KV }}
+          max-size: 2G
+
+      - name: Build kernel
+        run: |
+          export PATH="/usr/lib/ccache:$PATH"
+          KV="$KV" KVER="${KV#v}" JOBS="$(nproc)" ./build.sh
+
+      - name: Package payload
+        run: |
+          KVER="${KV#v}" ./package.sh
+
+      - name: Show result
+        run: |
+          ls -lh linux/arch/arm/boot/zImage \
+                 linux/arch/arm/boot/dts/allwinner/sun8i-h2-plus-wukongpi.dtb \
+                 wukongpi-6.18-kernel.tar.gz
+          cat wukongpi-6.18-kernel.tar.gz.sha256
+
+      - name: Upload payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: wukongpi-6.18-kernel
+          path: |
+            wukongpi-6.18-kernel.tar.gz
+            wukongpi-6.18-kernel.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
