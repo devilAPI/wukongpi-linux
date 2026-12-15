@@ -248,6 +248,91 @@
  	INIT_LIST_HEAD(&queue->free_pool);
  	kfree(queue->pool);
  	for (i = 0; i < XRWL_MAX_VIFS; i++) {
+--- a/drivers/net/wireless/xradio/sdio.c
++++ b/drivers/net/wireless/xradio/sdio.c
+@@ -18,6 +18,8 @@
+ #include <linux/of.h>
+ #include <linux/of_irq.h>
+ #include <linux/interrupt.h>
++#include <linux/vmalloc.h>
++#include <linux/mm.h>
+ 
+ #include "xradio.h"
+ #include "sdio.h"
+@@ -33,22 +35,65 @@
+ };
+ 
+ /* sbus_ops implemetation */
++
++/*
++ * sdio_memcpy_*() build an sg list with sg_init_one()/virt_to_page(), which only
++ * works for buffers in the linear map. Since CONFIG_VMAP_STACK=y the kernel stack
++ * lives in vmalloc space, and the driver passes many stack variables (register
++ * values) straight to SDIO. Bounce those through kmalloc'd memory.
++ */
++#define XRADIO_BOUNCE_CHUNK 4096
++
++static int sdio_bounce_transfer(struct xradio_common *self, unsigned int addr,
++				void *buf, int count, bool write)
++{
++	void *bounce;
++	int done = 0, ret = 0;
++
++	if (count <= 0)
++		return -EINVAL;
++
++	bounce = kmalloc(min_t(int, count, XRADIO_BOUNCE_CHUNK), GFP_KERNEL);
++	if (!bounce)
++		return -ENOMEM;
++
++	while (done < count) {
++		int n = min_t(int, count - done, XRADIO_BOUNCE_CHUNK);
++
++		if (write) {
++			memcpy(bounce, (u8 *)buf + done, n);
++			ret = sdio_memcpy_toio(self->sdio_func, addr + done,
++					       bounce, n);
++		} else {
++			ret = sdio_memcpy_fromio(self->sdio_func, bounce,
++						 addr + done, n);
++			if (ret >= 0)
++				memcpy((u8 *)buf + done, bounce, n);
++		}
++
++		if (ret)
++			break;
++		done += n;
++	}
++
++	kfree(bounce);
++	return ret;
++}
++
+ int sdio_data_read(struct xradio_common* self, unsigned int addr,
+                           void *dst, int count)
+ {
+-	int ret = sdio_memcpy_fromio(self->sdio_func, dst, addr, count);
+-//	printk("sdio_memcpy_fromio 0x%x:%d ret %d\n", addr, count, ret);
+-//	print_hex_dump_bytes("sdio read ", 0, dst, min(count,32));
+-	return ret;
++	if (is_vmalloc_addr(dst))
++		return sdio_bounce_transfer(self, addr, dst, count, false);
++	return sdio_memcpy_fromio(self->sdio_func, dst, addr, count);
+ }
+ 
+ int sdio_data_write(struct xradio_common* self, unsigned int addr,
+                            const void *src, int count)
+ {
+-	int ret = sdio_memcpy_toio(self->sdio_func, addr, (void *)src, count);
+-//	printk("sdio_memcpy_toio 0x%x:%d ret %d\n", addr, count, ret);
+-//	print_hex_dump_bytes("sdio write", 0, src, min(count,32));
+-	return ret;
++	if (is_vmalloc_addr(src))
++		return sdio_bounce_transfer(self, addr, (void *)src, count, true);
++	return sdio_memcpy_toio(self->sdio_func, addr, (void *)src, count);
+ }
+ 
+ void sdio_lock(struct xradio_common* self)
 --- a/drivers/net/wireless/xradio/sta.c
 +++ b/drivers/net/wireless/xradio/sta.c
 @@ -118,7 +118,7 @@

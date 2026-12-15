@@ -1,68 +1,69 @@
 # Status
 
-**State: experimental.** The 6.18 kernel boots and runs on hardware; the XR819
-WiFi driver is not usable yet and is blacklisted. The board that was used for
-testing is currently **unreachable** after a reboot with the latest driver
-change (see below).
+**State: working.** Linux 6.18.67 runs on the Wukong Pi with Ethernet, Pi-hole,
+the expansion board (USB, IR, audio) and **XR819 WiFi** all up.
 
 ## Test matrix (on hardware, Linux 6.18.67)
 
-| Area | 6.18.67 | Notes |
+| Area | Result | Notes |
 |---|---|---|
-| Boot | ✅ | `boot.scr` loads `zImage` + `sun8i-h2-plus-wukongpi.dtb`, no initramfs |
+| Boot | ✅ | ~17 s (`boot.scr` → `zImage` + `sun8i-h2-plus-wukongpi.dtb`, no initramfs) |
 | Board detect | ✅ | `Wukong Pi`, `allwinner,sun8i-h2-plus` |
-| SD / rootfs | ✅ | `/dev/mmcblk0p1` ext4, rw |
-| Ethernet | ✅ | `end0`, 100 Mb/s full duplex, DHCP |
+| SD / rootfs | ✅ | ext4 on `/dev/mmcblk0p1`, grown to 118 GB on the 120 GB card |
+| Ethernet | ✅ | `end0`, 100 Mb/s, `192.168.178.89` |
+| WiFi (XR819) | ✅ | `xradio_wlan`, `wlan0` connected (SSID Adlerhorst, `192.168.178.91`), traffic passes |
 | Pi-hole DNS | ✅ | `pihole-FTL` active, v4 + v6, answers in ms |
-| USB (expansion) | ✅ | 3 host controllers / 6 root hubs |
+| USB (expansion) | ✅ | 3 host controllers / 8 root hubs |
 | IR receiver | ✅ | `/dev/lirc0`, `rc0`, `sunxi-ir` |
 | Audio codec | ✅ | `H3 Audio Codec`, capture + playback |
-| cpufreq | ✅ | `performance`, 648/816/1008 MHz |
-| WiFi (XR819) | ❌ | driver probe hangs during SDIO/firmware init |
-| Stability | ⚠️ | two clean boots, third boot with new driver hung |
+| Watchdog | ✅ | `sunxi-wdt`, systemd reports 16 s hardware timeout |
+| Kernel errors | ✅ | no oops/WARNING/ext4 errors |
+| Load / temp | ✅ | ~0.05 load, ~40 °C idle |
 
-## What is known about the hang
+## The two real bugs (both fixed)
 
-Sequence of the three 6.18 boots:
+### 1. XR819 oops on 6.18: vmap kernel stacks
 
-1. **Boot 1** — driver fails `ieee80211_alloc_hw()` because `wake_tx_queue` is
-   missing (new mandatory op since 6.9). Kernel logs a WARNING, probe aborts,
-   **system boots normally** (no `wlan0`).
-2. **Boot 2** — `wake_tx_queue = ieee80211_handle_wake_tx_queue` added. Next
-   mandatory check fails: no channel-context ops. Same result, **system boots
-   normally**.
-3. **Boot 3** — emulated chanctx ops added, `ieee80211_alloc_hw()` succeeds.
-   Probe now proceeds into real hardware initialisation (SDIO claim, firmware
-   download) and the system **never returns to the network**.
+The 5.15 kernel config had `CONFIG_VMAP_STACK` **off**, 6.18 has it **on**. The
+driver passes stack variables to `sdio_memcpy_*()`, which builds an sg list
+with `virt_to_page()` — invalid for vmalloc addresses. Result:
 
-That last step is the only difference between a working boot and the hang, which
-is why the driver is the prime suspect. It cannot be confirmed without a serial
-console, because a hung kernel has no network.
+```
+Unable to handle kernel paging request at virtual address 00d98c27
+PC is at dma_direct_map_sg
+ sdio_memcpy_fromio ← xradio_reg_read ← xradio_load_firmware
+```
 
-Secondary possibility: the 11-year-old SD card (which had been logging
-`sunxi-mmc … data error`) failed at the same time. Both explanations require
-physical access to distinguish.
+Fix (`patches/xradio-6.18-api.patch`, `sdio.c`): detect non-linear buffers with
+`is_vmalloc_addr()` and bounce them through a 4 KB `kmalloc` chunk; large
+transfers already used `kmalloc`.
 
-## Open work
+Two earlier fixes were also required for `ieee80211_alloc_hw_nm()` to accept the
+driver at all: `wake_tx_queue` (`ieee80211_handle_wake_tx_queue`) and the
+emulated channel-context ops (`ieee80211_emulate_*_chanctx`).
 
-1. Get the board back (see `RECOVERY.md`).
-2. Re-enable xradio and capture a serial console log of the probe
-   (`console=ttyS0,115200`) to find the exact hang point.
-3. Likely areas: `sdio_claim_host()` / firmware download timeouts, use of
-   `netif_rx_ni`, or interrupt handling changes between 5.15 and 6.18.
-4. Once stable: un-blacklist, re-run the matrix, tag a release.
+### 2. "Board won't boot after moving to the new SD card": PARTUUID drift
 
-## Why the old framework was not extended
+After imaging the old card onto the new 120 GB card and running
+`parted resizepart`, `parted` rewrote the MBR and **changed the disk signature**
+from `0x03d7648a` to `0xe740c7da`. `root=PARTUUID=03d7648a-01` no longer
+matched, so the kernel panicked, `panic=10` rebooted, and it looped forever
+without ever reaching systemd (which is why the boot-guard state file was
+never created). Restoring bytes 440-443 of the MBR to `8a 64 d7 03` fixed it.
+See `docs/CARD-REPLACEMENT.md`.
 
-`wukongpi_build` is an Armbian 23.02.2 snapshot. Its kernel pipeline is built
-around the 5.15 patch series; adding a 6.18 target means replacing most of that
-plumbing. The board only really owns one DTS and one out-of-tree driver, so this
-repo carries those onto a stock stable kernel instead.
+## Safety nets kept
 
-## Update: board recovered
+* `RuntimeWatchdogSec=15` — sunxi watchdog (16 s max) reboots the board if the
+  kernel hard-locks.
+* `panic=10` in the kernel command line — panics reboot automatically.
+* `xradio-bootguard.service` + `xradio-bootok.timer` — if a boot with WiFi
+  enabled never reaches the 75 s "ok" marker, the next boot automatically writes
+  `blacklist xradio_wlan` and comes up on Ethernet.
 
-The card was mounted on another machine, the driver blacklisted, `panic=10`
-added and the sunxi watchdog armed (`RuntimeWatchdogSec=15`). The board now
-boots 6.18.67 reliably with Ethernet, Pi-hole, IR, audio and USB working.
-WiFi remains disabled. The watchdog means a future hard hang self-recovers in
-~16 s instead of requiring physical access.
+## Remaining polish
+
+* `xradio` logs some harmless `TXRX-WRN: received frame has no key status`
+  lines during association (driver verbosity, not functional).
+* Old 5.15 kernel + DTB stay on `/boot` as `*.pre-6.18` with
+  `/boot/rollback-6.18.sh`.

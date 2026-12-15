@@ -33,14 +33,28 @@ Linux 6.18.67 LTS.
 * Added mandatory `wake_tx_queue` (`ieee80211_handle_wake_tx_queue`) and
   emulated channel-context ops required by `ieee80211_alloc_hw_nm()` since 6.9.
 
+### WiFi fix (final)
+
+* XR819 oops at `dma_direct_map_sg` was caused by `CONFIG_VMAP_STACK=y`: stack
+  buffers passed to `sdio_memcpy_*` are vmalloc addresses and `virt_to_page()`
+  cannot map them. `sdio_data_read/write` now bounce non-linear buffers through
+  a 4 KB `kmalloc` chunk.
+* Verified on hardware: `wlan0` associates, DHCP works, traffic passes.
+* `install.sh` enables WiFi by default and installs a boot-fallback guard:
+  `xradio-bootguard.service` + `xradio-bootok.timer` auto-blacklist the driver
+  if a boot never reaches the 75 s "ok" marker. `XRADIO=0` forces blacklisting.
+* Hardware watchdog (`RuntimeWatchdogSec=15`, sunxi 16 s cap) and `panic=10`
+  keep the board self-recovering.
+* Documented the SD-card clone procedure including the PARTUUID/disk-signature
+  pitfall (`docs/CARD-REPLACEMENT.md`).
+
 ### Known issues
 
-* XR819 probe hangs during SDIO/firmware init after `ieee80211_alloc_hw()`
-  succeeds. WiFi is blacklisted by default (`XRADIO=1` to enable).
-* One test board became unreachable after enabling the driver; recovery is
-  physical. See `docs/RECOVERY.md`.
+* Harmless `xradio TXRX-WRN: received frame has no key status` log noise
+  during association.
 
 ### Verification
 
-Boots on hardware; Ethernet, Pi-hole/DNS, IR (`/dev/lirc0`), `H3 Audio Codec`
-and 6 USB root hubs verified. Full matrix in `docs/VERIFICATION.md`.
+Full matrix in `docs/VERIFICATION.md`: 6.18.67, Ethernet, WiFi (xradio),
+Pi-hole/DNS, IR, audio, 8 USB root hubs, watchdog, 17 s boot, no kernel
+errors.

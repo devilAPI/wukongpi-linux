@@ -1,0 +1,10 @@
+[Unit]
+Description=Mark boot successful 75s after boot (XR819 guard)
+
+[Timer]
+OnBootSec=75s
+AccuracySec=5s
+Unit=xradio-bootok.service
+
+[Install]
+WantedBy=timers.target

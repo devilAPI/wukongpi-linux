@@ -1,0 +1,11 @@
+[Unit]
+Description=XR819 WiFi boot fallback guard
+DefaultDependencies=no
+Before=systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/xradio-bootguard.sh
+
+[Install]
+WantedBy=sysinit.target

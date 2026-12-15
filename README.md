@@ -8,10 +8,11 @@ Orange Pi Zero form factor — including the board device tree, the out-of-tree
 support for the Orange Pi Zero **Interface expansion board** (2× USB host, IR
 receiver, analog audio/mic).
 
-> **Status: experimental.** 6.18.67 boots and runs on hardware (Ethernet,
-> Pi-hole, IR, audio, USB all work). The XR819 WiFi probe currently hangs the
-> boot, so the driver is **blacklisted by default**. See
-> [`docs/STATUS.md`](docs/STATUS.md) and [`docs/RECOVERY.md`](docs/RECOVERY.md).
+> **Status: working.** 6.18.67 boots in ~17 s with Ethernet, Pi-hole, the
+> expansion board (USB, IR, audio) and **XR819 WiFi** all up. The driver fix
+> (vmap-stack bounce buffers) is in `patches/xradio-6.18-api.patch`, and a
+> boot-fallback guard + hardware watchdog keep the board reachable if a future
+> WiFi change ever misbehaves. See [`docs/STATUS.md`](docs/STATUS.md).
 
 The original images were built with an Armbian 23.02.2 snapshot pinned to
 `sunxi-5.15`. This project takes the only truly board-specific pieces (one DTS
@@ -54,6 +55,7 @@ The installer keeps `*.pre-6.18` backups and writes `/boot/rollback-6.18.sh`.
 * [`docs/STATUS.md`](docs/STATUS.md) — test matrix, the WiFi hang, open work.
 * [`docs/INSTALL.md`](docs/INSTALL.md) — install, verify, roll back.
 * [`docs/RECOVERY.md`](docs/RECOVERY.md) — when it does not come back.
+* [`docs/CARD-REPLACEMENT.md`](docs/CARD-REPLACEMENT.md) — cloning to a new SD card (PARTUUID pitfall).
 * [`docs/CI.md`](docs/CI.md) — the GitHub Actions build/release pipelines.
 * [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — observed results.
 * [`CHANGELOG.md`](CHANGELOG.md)

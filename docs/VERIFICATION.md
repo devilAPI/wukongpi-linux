@@ -79,3 +79,28 @@ Boot after recovery:
 | Boot | 21.9 s |
 | Load / temp | 0.02, 44 °C idle |
 | Failed units / oops | none |
+
+## Final state: WiFi working (6.18.67)
+
+After restoring the MBR disk signature on the new card, the board booted with
+the bounce-fixed XR819 driver enabled at boot:
+
+| Check | Result |
+|---|---|
+| Kernel | `6.18.67`, ~17 s boot |
+| `wlan0` | connected to `Adlerhorst`, `192.168.178.91/24` |
+| WiFi traffic | `ping -I wlan0 192.168.178.1` 3/3, 0% loss |
+| `end0` | up, `192.168.178.89/24` |
+| xradio module | loaded, no oops/WARNING |
+| Guard state | `ok`, no blacklist |
+| rootfs | 118 GB total, 111 GB available |
+| Pi-hole / DNS | active, answers |
+| Expansion | `/dev/lirc0`, `H3 Audio Codec`, 8 root hubs |
+| Watchdog | running, 16 s hardware timeout |
+| Tuning | governor `performance`, zram 384 MB, swappiness 100, journald volatile, DBinterval 300 |
+| Temp / load | 40 °C, 0.05 |
+
+The only kernel log noise from the driver is `xradio TXRX-WRN: received frame
+has no key status` during association — harmless verbosity.
+
+> Card replacement procedure + PARTUUID pitfall: see `docs/CARD-REPLACEMENT.md`.

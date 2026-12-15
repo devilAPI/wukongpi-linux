@@ -1,9 +1,9 @@
 #!/bin/sh
 # Install the Linux 6.18 kernel on the Wukong Pi (run as root ON the Pi).
 #
-# Usage:  ./install-6.18.sh /path/to/wukongpi-6.18-kernel
+# Usage:  ./install.sh /path/to/wukongpi-6.18-kernel
 #
-# Layout expected in the payload directory:
+# Layout expected in the payload directory (the release tarball):
 #   zImage
 #   sun8i-h2-plus-wukongpi.dtb
 #   lib/modules/<version>/...
@@ -12,14 +12,19 @@
 #
 # The current kernel is backed up next to the files it replaces; a rollback
 # script is written to /boot/rollback-6.18.sh.
+#
+# Environment:
+#   KVER    kernel version (default 6.18.67)
+#   XRADIO  1 = enable XR819 WiFi with boot-fallback guard (default)
+#           0 = blacklist xradio_wlan
 set -eu
 
-PAYLOAD="${1:?usage: install-6.18.sh <payload-dir>}"
+PAYLOAD="${1:?usage: install.sh <payload-dir>}"
 KVER="${KVER:-6.18.67}"
 BOOT=/boot
 
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-[ -x "$PAYLOAD/zImage" ] || chmod +x "$PAYLOAD/zImage" 2>/dev/null || true
+chmod +x "$PAYLOAD/zImage" 2>/dev/null || true
 [ -f "$PAYLOAD/zImage" ] || { echo "missing $PAYLOAD/zImage"; exit 1; }
 [ -f "$PAYLOAD/sun8i-h2-plus-wukongpi.dtb" ] || { echo "missing dtb"; exit 1; }
 
@@ -39,12 +44,88 @@ cp -a "$PAYLOAD/lib/modules/$KVER" /lib/modules/
 chmod -R a+rX "/lib/modules/$KVER"
 depmod -a "$KVER"
 
-# XR819 WiFi is not yet reliable on 6.18 (probe can hang the boot), so it is
-# blacklisted by default. Re-enable with XRADIO=1 once the driver is fixed.
-if [ "${XRADIO:-0}" = "1" ]; then
-	rm -f /etc/modprobe.d/wukongpi-xradio.conf
-else
+echo ">> installing XR819 boot-fallback guard"
+cat > /usr/local/sbin/xradio-bootguard.sh <<'EOS'
+#!/bin/sh
+# XR819 boot fallback guard.
+# If the previous boot never reached the 75s "ok" marker, the WiFi module
+# probe hung: blacklist it automatically so the board always comes back.
+STATE=/etc/wukongpi/xradio-boot.state
+CONF=/etc/modprobe.d/wukongpi-xradio.conf
+mkdir -p /etc/wukongpi
+prev=""
+[ -f "$STATE" ] && prev=$(cat "$STATE" 2>/dev/null)
+if [ "$prev" = "trying" ]; then
+	echo "blacklist xradio_wlan" > "$CONF"
+	echo "failed" > "$STATE"
+	sync
+	exit 0
+fi
+if [ ! -f "$CONF" ]; then
+	echo "trying" > "$STATE"
+	sync
+fi
+EOS
+chmod 755 /usr/local/sbin/xradio-bootguard.sh
+
+cat > /usr/local/sbin/xradio-bootok.sh <<'EOS'
+#!/bin/sh
+# Mark the boot successful once the system has been up for 75s.
+STATE=/etc/wukongpi/xradio-boot.state
+CONF=/etc/modprobe.d/wukongpi-xradio.conf
+[ -f "$CONF" ] && exit 0
+mkdir -p /etc/wukongpi
+echo ok > "$STATE"
+sync
+EOS
+chmod 755 /usr/local/sbin/xradio-bootok.sh
+
+cat > /etc/systemd/system/xradio-bootguard.service <<'EOS'
+[Unit]
+Description=XR819 WiFi boot fallback guard
+DefaultDependencies=no
+Before=systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/xradio-bootguard.sh
+
+[Install]
+WantedBy=sysinit.target
+EOS
+
+cat > /etc/systemd/system/xradio-bootok.service <<'EOS'
+[Unit]
+Description=Mark boot successful for the XR819 fallback guard
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/xradio-bootok.sh
+EOS
+
+cat > /etc/systemd/system/xradio-bootok.timer <<'EOS'
+[Unit]
+Description=Mark boot successful 75s after boot (XR819 guard)
+
+[Timer]
+OnBootSec=75s
+AccuracySec=5s
+Unit=xradio-bootok.service
+
+[Install]
+WantedBy=timers.target
+EOS
+
+mkdir -p /etc/systemd/system/sysinit.target.wants /etc/systemd/system/timers.target.wants
+ln -sf ../xradio-bootguard.service /etc/systemd/system/sysinit.target.wants/xradio-bootguard.service
+ln -sf ../xradio-bootok.timer /etc/systemd/system/timers.target.wants/xradio-bootok.timer
+systemctl daemon-reload 2>/dev/null || true
+
+if [ "${XRADIO:-1}" = "0" ]; then
 	echo "blacklist xradio_wlan" > /etc/modprobe.d/wukongpi-xradio.conf
+else
+	rm -f /etc/modprobe.d/wukongpi-xradio.conf
+	rm -rf /etc/wukongpi
 fi
 
 # Hardware watchdog: the sunxi watchdog caps at 16 s, so 15 s is used; a hard
