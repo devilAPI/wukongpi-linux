@@ -14,14 +14,19 @@
 # script is written to /boot/rollback-6.18.sh.
 #
 # Environment:
-#   KVER    kernel version (default 6.18.67)
+#   KVER    kernel version (default: the module tree carried by the payload)
 #   XRADIO  1 = enable XR819 WiFi with boot-fallback guard (default)
 #           0 = blacklist xradio_wlan
 set -eu
 
 PAYLOAD="${1:?usage: install.sh <payload-dir>}"
-KVER="${KVER:-6.18.67}"
 BOOT=/boot
+
+# The payload's /lib/modules/<version> is authoritative; KVER= still overrides.
+if [ -z "${KVER:-}" ]; then
+	KVER=$(ls -1 "$PAYLOAD/lib/modules" 2>/dev/null | head -1 || true)
+	KVER="${KVER:-6.18.71}"
+fi
 
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 chmod +x "$PAYLOAD/zImage" 2>/dev/null || true

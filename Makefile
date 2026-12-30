@@ -1,4 +1,4 @@
-KV ?= v6.18.67
+KV ?= v6.18.71
 KVER = $(patsubst v%,%,$(KV))
 
 .PHONY: all build package clean distclean help

@@ -5,16 +5,23 @@ Debian 13 (trixie), Pi-hole, Orange Pi Zero Interface expansion board.
 
 ## Build verification
 
-- Kernel, modules and DTB build against `v6.18.67` with
-  `arm-linux-gnueabihf-gcc` (GCC 14.2).
-- `xradio_wlan.ko` builds cleanly after `patches/xradio-6.18-api.patch`.
-- Board DTB `sun8i-h2-plus-wukongpi.dtb` is produced by the `dtbs` target.
+- Kernel, modules and DTB build against `v6.18.71` with
+  `arm-linux-gnueabihf-gcc` (ARM GNU Toolchain 13.3.1 cross, host GCC 13.3;
+  the 6.18.67 run used GCC 14.2). `xradio_wlan.ko` builds cleanly after
+  `patches/xradio-6.18-api.patch`, and the board DTB is produced by `dtbs`.
+- `make kernelrelease` reports `6.18.71` — clean, without the `-dirty` suffix a
+  git-cloned-with-edits tree adds. That matters: the payload stages modules in
+  `lib/modules/6.18.71`, which is exactly the tree `install.sh` installs to and
+  the kernel looks up at boot. `build.sh`/`package.sh` therefore pass
+  `LOCALVERSION=`.
+- The on-hardware checklist and results further down were measured on
+  **6.18.67**; they still need to be re-run after flashing 6.18.71.
 
 ## On-hardware checklist
 
 | Area | Expected |
 |---|---|
-| Kernel | `uname -r` = `6.18.67` |
+| Kernel | `uname -r` = `6.18.71` |
 | Root FS | mounts `/dev/mmcblk0p1` ext4, no initramfs |
 | Ethernet | `end0` up, 100 Mb/s full duplex, DHCP/static as before |
 | WiFi | `xradio_wlan` binds on SDIO, `wlan0` present (if firmware loads) |

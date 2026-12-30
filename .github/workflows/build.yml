@@ -7,19 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       kernel_version:
-        description: "Kernel tag to build (e.g. v6.18.67)"
+        description: "Kernel tag to build (e.g. v6.18.71)"
         required: false
-        default: "v6.18.67"
+        default: "v6.18.71"
 
 permissions:
   contents: read
 
 env:
-  KV: ${{ github.event.inputs.kernel_version || 'v6.18.67' }}
+  KV: ${{ github.event.inputs.kernel_version || 'v6.18.71' }}
 
 jobs:
   kernel:
-    name: "Linux ${{ github.event.inputs.kernel_version || 'v6.18.67' }} (armhf)"
+    name: "Linux ${{ github.event.inputs.kernel_version || 'v6.18.71' }} (armhf)"
     runs-on: ubuntu-24.04
     timeout-minutes: 240
 

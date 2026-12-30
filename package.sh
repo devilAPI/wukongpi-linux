@@ -2,18 +2,22 @@
 # Stage a self-contained kernel payload for install.sh.
 set -eu
 
-KVER="${KVER:-6.18.67}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 STAGE="$ROOT/stage"
 LINUX="$ROOT/linux"
 
 cd "$LINUX"
 
+# KVER must be the version the kernel actually reports, otherwise the module
+# tree is staged under the wrong /lib/modules name. LOCALVERSION= keeps
+# scripts/setlocalversion from appending "-dirty".
+KVER="${KVER:-$(make -s ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= kernelrelease)}"
+
 rm -rf "$STAGE"
 mkdir -p "$STAGE/lib/modules"
 
 echo ">> installing modules into $STAGE"
-make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- \
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= \
 	INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 modules_install
 
 cp arch/arm/boot/zImage "$STAGE/"

@@ -3,7 +3,7 @@
 # Prevents the (currently unstable) XR819 driver from loading at boot.
 set -eu
 MNT="${1:?usage: disable-xradio.sh /path/to/mounted-root}"
-KVER="${KVER:-6.18.67}"
+KVER="${KVER:-6.18.71}"
 
 mkdir -p "$MNT/etc/modprobe.d"
 echo "blacklist xradio_wlan" > "$MNT/etc/modprobe.d/wukongpi-xradio.conf"

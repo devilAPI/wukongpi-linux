@@ -1,5 +1,40 @@
 # Changelog
 
+## [6.18.71-wukongpi] — unreleased
+
+Point-release move from 6.18.67 to **6.18.71** (kernel.org `longterm`, released
+2026-12-23). 6.18 is still the newest LTS branch, so this is a drop-in bump: the
+board DTS, `patches/xradio-6.18-api.patch` and `config/base.config` need no
+changes, and the driver port carries over unchanged within the series.
+
+### Changed
+
+* Pin is now `v6.18.71` — `Makefile`, `build.sh`, `package.sh`, `install.sh`,
+  `rescue/disable-xradio.sh` (`install.sh` still accepts `KVER=` to override).
+* `scripts/bump-kernel.sh <version>` bumps the pin everywhere it is build
+  critical and lists the hardware-record files that still mention the old
+  version, instead of rewriting test results.
+* `.github/workflows/lts-update.yml` — daily kernel.org check that opens a pull
+  request when a newer `6.18.y` point release appears, and an issue when a new
+  LTS branch shows up (a series move needs the xradio re-port, `docs/PORTING.md`).
+
+### Fixed
+
+* Builds from a git-cloned tree used to report `6.18.71-dirty` and stage modules
+  in `lib/modules/6.18.71-dirty`, while `install.sh`/`package.sh` assumed
+  `6.18.71` — the payload then carried no module tree under the installed
+  version. `build.sh` and `package.sh` now pass `LOCALVERSION=` (clean
+  `6.18.71`), and `install.sh` derives `KVER` from `payload/lib/modules/`
+  instead of assuming it.
+
+### Verification
+
+* `./build.sh` cross-builds `zImage`, `sun8i-h2-plus-wukongpi.dtb` and
+  `xradio_wlan.ko` against `v6.18.71`; the xradio patch, the DTS hook and
+  `olddefconfig` all apply unchanged (see `docs/VERIFICATION.md`).
+* The on-hardware results in `docs/VERIFICATION.md` and `docs/STATUS.md` are
+  still the 6.18.67 run — re-flash and re-run the checklist for 6.18.71.
+
 ## [6.18.67-wukongpi] — unreleased
 
 Port of the Wukong Pi board support from Armbian's `sunxi-5.15` tree to

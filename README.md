@@ -8,11 +8,13 @@ Orange Pi Zero form factor — including the board device tree, the out-of-tree
 support for the Orange Pi Zero **Interface expansion board** (2× USB host, IR
 receiver, analog audio/mic).
 
-> **Status: working.** 6.18.67 boots in ~17 s with Ethernet, Pi-hole, the
-> expansion board (USB, IR, audio) and **XR819 WiFi** all up. The driver fix
-> (vmap-stack bounce buffers) is in `patches/xradio-6.18-api.patch`, and a
-> boot-fallback guard + hardware watchdog keep the board reachable if a future
-> WiFi change ever misbehaves. See [`docs/STATUS.md`](docs/STATUS.md).
+> **Status: working.** The tree is pinned to **6.18.71** (current 6.18.y LTS
+> point release); the hardware verification in `docs/VERIFICATION.md` was done
+> on 6.18.67, which boots in ~17 s with Ethernet, Pi-hole, the expansion board
+> (USB, IR, audio) and **XR819 WiFi** all up. The driver fix (vmap-stack bounce
+> buffers) is in `patches/xradio-6.18-api.patch`, and a boot-fallback guard +
+> hardware watchdog keep the board reachable if a future WiFi change ever
+> misbehaves. See [`docs/STATUS.md`](docs/STATUS.md).
 
 The original images were built with an Armbian 23.02.2 snapshot pinned to
 `sunxi-5.15`. This project takes the only truly board-specific pieces (one DTS
@@ -28,7 +30,7 @@ easier to keep current than the old framework.
 
 # 2. install on the Pi
 tar xzf wukongpi-6.18-kernel.tar.gz -C payload
-sudo KVER=6.18.67 ./install.sh payload      # XRADIO=1 to keep WiFi enabled
+sudo KVER=6.18.71 ./install.sh payload      # XRADIO=1 to keep WiFi enabled
 sudo reboot
 ```
 

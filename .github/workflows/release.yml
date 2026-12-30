@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       kernel_version:
-        description: "Kernel tag to build (e.g. v6.18.67)"
+        description: "Kernel tag to build (e.g. v6.18.71)"
         required: true
-        default: "v6.18.67"
+        default: "v6.18.71"
       release_tag:
         description: "Release tag (defaults to <kernel_version>-wukongpi)"
         required: false
@@ -75,7 +75,7 @@ jobs:
           - Orange Pi Zero Interface board support built into the DTS
             (2x USB host, IR receiver, analog audio/mic)
 
-          > 6.18.67 with board DTS, XR819 WiFi (vmap-stack bounce fix), and the Orange Pi
+          > 6.18.71 with board DTS, XR819 WiFi (vmap-stack bounce fix), and the Orange Pi
           > Zero Interface board enabled. `install.sh` enables WiFi and installs a
           > boot-fallback guard + hardware watchdog.
 

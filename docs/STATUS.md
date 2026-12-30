@@ -1,7 +1,8 @@
 # Status
 
-**State: working.** Linux 6.18.67 runs on the Wukong Pi with Ethernet, Pi-hole,
-the expansion board (USB, IR, audio) and **XR819 WiFi** all up.
+**State: working.** The tree is pinned to **6.18.71**, the current 6.18.y LTS
+point release. The test matrix below was measured on **6.18.67** — the same
+series, earlier point release; the release built from `main` now ships 6.18.71.
 
 ## Test matrix (on hardware, Linux 6.18.67)
 

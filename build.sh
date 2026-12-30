@@ -8,10 +8,10 @@
 # Requirements: Debian 13-ish userland with gcc-arm-linux-gnueabihf,
 # git, bison, flex, libssl-dev, libelf-dev, bc, kmod, device-tree-compiler.
 #
-#   KV=v6.18.67 ./build.sh
+#   KV=v6.18.71 ./build.sh
 set -eu
 
-KV="${KV:-v6.18.67}"
+KV="${KV:-v6.18.71}"
 JOBS="${JOBS:-$(nproc)}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 LINUX="$ROOT/linux"
@@ -51,10 +51,14 @@ echo ">> configuring"
 if [ ! -f .config ]; then
 	cp "$ROOT/config/base.config" .config
 fi
-make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- olddefconfig
+# LOCALVERSION= is set (to empty) on purpose: without it scripts/setlocalversion
+# appends "-dirty" to a cloned-with-local-edits tree, and the module tree would
+# land in /lib/modules/$KV-dirty while install.sh looks up /lib/modules/$KV.
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= olddefconfig
 
 echo ">> building (using $JOBS jobs)"
-make -j"$JOBS" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- zImage modules dtbs
+make -j"$JOBS" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= zImage modules dtbs
 
+echo ">> kernelrelease: $(make -s ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= kernelrelease)"
 echo ">> done"
 ls -l arch/arm/boot/zImage arch/arm/boot/dts/allwinner/sun8i-h2-plus-wukongpi.dtb
