@@ -28,7 +28,9 @@ cp System.map "$STAGE/System.map-$KVER" 2>/dev/null || true
 rm -f "$STAGE/lib/modules/$KVER/build" "$STAGE/lib/modules/$KVER/source"
 
 tar -C "$STAGE" -czf "$ROOT/wukongpi-6.18-kernel.tar.gz" .
-sha256sum "$ROOT/wukongpi-6.18-kernel.tar.gz" > "$ROOT/wukongpi-6.18-kernel.tar.gz.sha256"
+# Relative name inside the checksum file, so `sha256sum -c` works from the
+# directory a release asset was downloaded into.
+(cd "$ROOT" && sha256sum wukongpi-6.18-kernel.tar.gz > wukongpi-6.18-kernel.tar.gz.sha256)
 
 echo ">> payload: $ROOT/wukongpi-6.18-kernel.tar.gz"
 du -sh "$ROOT/wukongpi-6.18-kernel.tar.gz"
