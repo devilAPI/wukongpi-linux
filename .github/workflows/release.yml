@@ -61,7 +61,9 @@ jobs:
           KV="$KV" KVER="${KV#v}" JOBS="$(nproc)" ./build.sh
 
       - name: Package payload
-        run: KVER="${KV#v}" ./package.sh
+        run: |
+          kver="${KV#v}"; kver="${kver%%-*}"   # v6.18.71-2 -> 6.18.71
+          KVER="$kver" ./package.sh
 
       - name: Compose release notes
         id: notes

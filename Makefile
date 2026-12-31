@@ -1,5 +1,5 @@
 KV ?= v6.18.71
-KVER = $(patsubst v%,%,$(KV))
+KVER = $(firstword $(subst -, ,$(patsubst v%,%,$(KV))))
 
 .PHONY: all build package clean distclean help
 

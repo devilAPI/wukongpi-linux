@@ -47,7 +47,8 @@ jobs:
 
       - name: Package payload
         run: |
-          KVER="${KV#v}" ./package.sh
+          kver="${KV#v}"; kver="${kver%%-*}"   # v6.18.71-2 -> 6.18.71
+          KVER="$kver" ./package.sh
 
       - name: Show result
         run: |
