@@ -32,6 +32,7 @@ easier to keep current than the old framework.
 # 2. install on the Pi (run from the directory holding the tarball)
 tar xzf wukongpi-6.18-kernel.tar.gz -C payload   # mkdir -p payload first
 sudo ./install.sh payload            # KVER= comes from the payload
+                                     # (or: sudo sh install.sh payload)
 sudo reboot
 ```
 

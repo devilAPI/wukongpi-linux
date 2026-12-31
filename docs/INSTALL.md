@@ -21,6 +21,9 @@ sudo ./install.sh payload     # KVER=… only to override the payload
 sudo reboot
 ```
 
+If that reports `sudo: ./install.sh: command not found`, the checkout lost the
+execute bit — run `sudo sh install.sh payload` (or `chmod +x install.sh`).
+
 `install.sh` takes the kernel version from `payload/lib/modules/<version>` and
 refuses to guess if the payload carries more than one; `KVER=` still overrides it.
 Run behind `sudo env KVER=… ` if you do override, and note `sudo XRADIO=0` to
