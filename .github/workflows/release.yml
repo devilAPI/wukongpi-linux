@@ -34,8 +34,9 @@ jobs:
           set -eu
           pinned=$(sed -n 's/^KV ?= v//p' Makefile | head -1)
           want=${KV#v}
-          echo "tag/input: $want   Makefile pin: $pinned"
-          if [ "$want" != "$pinned" ]; then
+          base=${want%%-*}          # v6.18.71-2 -> 6.18.71 (package revision)
+          echo "tag/input: $want   kernel: $base   Makefile pin: $pinned"
+          if [ "$base" != "$pinned" ]; then
             echo "::error::$want would be published from a tree pinned to $pinned"
             exit 1
           fi
@@ -65,6 +66,8 @@ jobs:
       - name: Compose release notes
         id: notes
         run: |
+          base=${KV#v}
+          base=${base%%-*}          # v6.18.71-2 -> 6.18.71
           cat > notes.md <<EOF
           ## Linux ${KV#v} for the Wukong Pi (Allwinner H2+)
 
@@ -72,22 +75,27 @@ jobs:
 
           - board DTS \`sun8i-h2-plus-wukongpi\`
           - out-of-tree XR819 (xradio) WiFi driver, ported to the 6.18 mac80211 API
+            and carrying \`patches/xradio-6.18-fixes.patch\`
           - Orange Pi Zero Interface board support built into the DTS
             (2x USB host, IR receiver, analog audio/mic)
 
-          > 6.18.71 with board DTS, XR819 WiFi (vmap-stack bounce fix), and the Orange Pi
-          > Zero Interface board enabled. `install.sh` enables WiFi and installs a
-          > boot-fallback guard + hardware watchdog.
+          > Kernel ${base:-${KV#v}}, same kernel image as the plain \`v${base:-${KV#v}}\`
+          > release; the driver fixes change only \`xradio_wlan.ko\` (workqueue
+          > cancellation on disconnect, bounds/overflow checks, no BUG_ON in TX/GC,
+          > probe error handling). The installer installs modules before the kernel
+          > and keeps the first \`*.pre-6.18\` backup.
 
           ### Install on the Pi
 
           \`\`\`sh
+          mkdir -p payload
           tar xzf wukongpi-6.18-kernel.tar.gz -C payload
-          KVER=${KV#v} sudo ./install.sh payload
+          sudo ./install.sh payload          # sudo sh install.sh payload if not +x
           sudo reboot
           \`\`\`
 
-          Rollback: \`sudo /boot/rollback-6.18.sh && sudo reboot\`.
+          \`uname -r\` must report \`${base:-${KV#v}}\`. Rollback:
+          \`sudo /boot/rollback-6.18.sh && sudo reboot\`.
 
           See README.md and docs/ for details.
           EOF

@@ -1,6 +1,6 @@
 # Changelog
 
-## [6.18.71-wukongpi-2] — unreleased
+## [6.18.71-2-wukongpi] — 2026-12-31
 
 Repo-wide review fixes. No kernel version change.
 
