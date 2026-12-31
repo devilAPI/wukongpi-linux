@@ -10,7 +10,7 @@
 | CPU clock (5.15) | 480 / 648 / 816 / 960 / 1008 MHz, `ondemand` |
 | CPU clock (6.18) | 648 / 816 / 1008 MHz exposed, `cpufreq-dt` |
 | RAM | 512 MB (`MemTotal` ≈ 491 MiB) |
-| Storage | 4 GB SD card `SA04G` (CID `02544d5341303447…`, date 05/2014) |
+| Storage | 120 GB SD card (migrated from the original 4 GB `SA04G`, CID date 05/2014) |
 | Network | 1× 10/100 Ethernet (`dwmac-sun8i`, internal PHY), XR819 SDIO WiFi (`xradio`) |
 | Serial | `ttyS0` @ 115200, plus USB gadget console on `ttyGS0` (`g_serial`) |
 | Expansion | Orange Pi Zero "Interface" board on the 13-pin header |
@@ -38,9 +38,10 @@ It is the household **Pi-hole**:
 
 ## Observed hardware issues
 
-* The SD controller logs `sunxi-mmc 1c10000.mmc: data error, sending stop command`
-  — 25 times in 21 days. The card is 11 years old and is the single biggest
-  reliability risk. Replace with a 16–32 GB A1/A2 card.
+* `sunxi-mmc 1c10000.mmc: data error, sending stop command` (25 times in 21
+  days) is logged on **mmc1** — that is the XR819 SDIO bus, not the card slot
+  (`1c0f000.mmc`). Watch the `1c0f000`/`mmcblk0` errors if you suspect the card;
+  the original 4 GB card was 11+ years old and has since been replaced.
 * Boot is dominated by SD probing (`dev-mmcblk0p1.device`, ~7 s).
 * Idle temperature ~35 °C (5.15/ondemand), 42 °C (6.18/performance);
   full 4-core load ~64 °C. No throttling observed.

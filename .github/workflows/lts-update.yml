@@ -34,7 +34,8 @@ jobs:
           series=${current%.*}
           echo "pinned: $current (series $series.x)"
 
-          curl -fsSL https://www.kernel.org/releases.json -o /tmp/releases.json
+          curl -fsSL --retry 3 --retry-delay 2 \
+            https://www.kernel.org/releases.json -o /tmp/releases.json
 
           resolved=$(python3 - "$series" <<'PY'
           import json, sys
@@ -42,23 +43,36 @@ jobs:
           series = sys.argv[1]
           key = lambda v: tuple(int(p) for p in v.split("."))
 
+          import re
+
           with open("/tmp/releases.json") as fh:
               releases = json.load(fh)["releases"]
 
           longterm = [r["version"] for r in releases
-                      if r["moniker"] == "longterm" and not r["iseol"]]
+                      if r["moniker"] == "longterm" and not r["iseol"]
+                      and re.fullmatch(r"\d+\.\d+\.\d+", r["version"])]
 
           # newest point release inside the pinned series
           point = [v for v in longterm if v.rsplit(".", 1)[0] == series]
           print(max(point, key=key) if point else "")
 
           # newest LTS branch overall (may be newer than the pinned one)
-          print(max((v.rsplit(".", 1)[0] for v in longterm), key=key))
+          branches = [v.rsplit(".", 1)[0] for v in longterm]
+          print(max(branches, key=key) if branches else "")
           PY
           )
 
           latest=$(printf '%s\n' "$resolved" | sed -n 1p)
           newest_series=$(printf '%s\n' "$resolved" | sed -n 2p)
+
+          # Not just cosmetic: these strings are written to $GITHUB_OUTPUT
+          # (line-oriented), so validate them instead of trusting kernel.org.
+          [ -z "$latest" ] || printf '%s' "$latest" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
+            { echo "::error::unexpected version '$latest' from kernel.org"; exit 1; }
+          [ -z "$newest_series" ] || printf '%s' "$newest_series" | grep -Eq '^[0-9]+\.[0-9]+$' ||
+            { echo "::error::unexpected series '$newest_series' from kernel.org"; exit 1; }
+          printf '%s' "$current" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
+            { echo "::error::Makefile pin '$current' is not a version"; exit 1; }
 
           {
             echo "current=$current"
@@ -82,6 +96,14 @@ jobs:
             echo "::notice::already at the newest $series.y point release ($current)"
           fi
 
+          {
+            echo "### kernel.org LTS check"
+            echo ""
+            echo "| pinned | newest $series.y | newest LTS branch |"
+            echo "|---|---|---|"
+            echo "| $current | ${latest:-none} | ${newest_series}.x |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Bump the pin
         if: steps.resolve.outputs.update == 'true'
         env:
@@ -97,7 +119,7 @@ jobs:
           # secret with a fine-grained PAT (contents + pull requests: write) to
           # get CI on the PR.
           token: ${{ secrets.LTS_UPDATE_TOKEN || github.token }}
-          branch: lts/${{ steps.resolve.outputs.latest }}
+          branch: lts/${{ steps.resolve.outputs.series }}
           base: main
           delete-branch: true
           title: "kernel: bump ${{ steps.resolve.outputs.current }} -> ${{ steps.resolve.outputs.latest }}"
@@ -127,10 +149,10 @@ jobs:
             ```
 
       - name: Report a newer LTS branch
-        if: steps.resolve.outputs.newer_series != '' && steps.resolve.outputs.newer_series != steps.resolve.outputs.series
+        if: steps.resolve.outputs.newest_series != '' && steps.resolve.outputs.newest_series != steps.resolve.outputs.series
         env:
           GH_TOKEN: ${{ github.token }}
-          NEWEST: ${{ steps.resolve.outputs.newer_series }}
+          NEWEST: ${{ steps.resolve.outputs.newest_series }}
           SERIES: ${{ steps.resolve.outputs.series }}
         run: |
           set -eu
@@ -147,9 +169,11 @@ jobs:
           series move is not: the XR819 driver is carried out-of-tree and has to be
           re-ported to the new mac80211/timer APIs by hand. Checklist:
 
-          1. \`KV=v${NEWEST}.y.1 ./build.sh\` and triage the driver build errors.
+          1. \`KV=v${NEWEST}.1 ./build.sh\` and triage the driver build errors.
           2. Update \`patches/\` for API changes (see \`docs/PORTING.md\`).
-          3. \`./scripts/bump-kernel.sh ${NEWEST}.y.1\` to move the pin.
+          3. Rename the series-specific bits by hand: the tarball, \`zImage.pre-*\`,
+             \`rollback-*.sh\` and \`patches/xradio-*-api.patch\`. \`scripts/bump-kernel.sh\`
+             refuses a series move on purpose; it is for point releases only.
           4. Boot it on hardware, then refresh \`docs/VERIFICATION.md\` / \`docs/STATUS.md\`.
           EOF
           )"

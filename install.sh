@@ -22,32 +22,51 @@ set -eu
 PAYLOAD="${1:?usage: install.sh <payload-dir>}"
 BOOT=/boot
 
-# The payload's /lib/modules/<version> is authoritative; KVER= still overrides.
+die() { echo "!! $*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "run as root"
+
+# --- what are we installing? ------------------------------------------------
+[ -f "$PAYLOAD/zImage" ] || die "missing $PAYLOAD/zImage"
+[ -f "$PAYLOAD/sun8i-h2-plus-wukongpi.dtb" ] || die "missing dtb in $PAYLOAD"
+
+# KVER: an explicit KVER= wins, otherwise the payload must carry exactly one
+# module tree. Picking the first of several with `ls | head -1` installed
+# modules for the wrong kernel.
 if [ -z "${KVER:-}" ]; then
-	KVER=$(ls -1 "$PAYLOAD/lib/modules" 2>/dev/null | head -1 || true)
-	KVER="${KVER:-6.18.71}"
+	trees=$(ls -1d "$PAYLOAD"/lib/modules/*/ 2>/dev/null | wc -l)
+	[ "$trees" = 1 ] || die "payload carries $trees module trees; set KVER= explicitly"
+	KVER=$(basename "$(ls -1d "$PAYLOAD"/lib/modules/*/)")
 fi
+case "$KVER" in
+	''|.*|*/*|*[!0-9A-Za-z._-]*) die "refusing suspicious kernel version '$KVER'" ;;
+esac
+[ -d "$PAYLOAD/lib/modules/$KVER" ] || die "payload has no modules for $KVER"
+[ -f "$PAYLOAD/zImage" ] || die "payload has no zImage"
 
-[ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-chmod +x "$PAYLOAD/zImage" 2>/dev/null || true
-[ -f "$PAYLOAD/zImage" ] || { echo "missing $PAYLOAD/zImage"; exit 1; }
-[ -f "$PAYLOAD/sun8i-h2-plus-wukongpi.dtb" ] || { echo "missing dtb"; exit 1; }
+# --- back up once, never overwrite -----------------------------------------
+# Re-installing must not replace zImage.pre-6.18 with a 6.18 image: that is the
+# only way back to 5.15.
+echo ">> backing up current boot files (first install only)"
+[ -e "$BOOT/zImage.pre-6.18" ] || cp -a "$BOOT/zImage" "$BOOT/zImage.pre-6.18" 2>/dev/null || true
+[ -e "$BOOT/sun8i-h2-plus-wukongpi.dtb.pre-6.18" ] || \
+	cp -a "$BOOT/dtb/sun8i-h2-plus-wukongpi.dtb" \
+	      "$BOOT/sun8i-h2-plus-wukongpi.dtb.pre-6.18" 2>/dev/null || true
 
-echo ">> backing up current boot files"
-cp -a "$BOOT/zImage" "$BOOT/zImage.pre-6.18" 2>/dev/null || true
-cp -a "$BOOT/dtb/sun8i-h2-plus-wukongpi.dtb" "$BOOT/sun8i-h2-plus-wukongpi.dtb.pre-6.18" 2>/dev/null || true
+# --- modules first ---------------------------------------------------------
+# If the module copy fails, the old kernel is still in /boot and the board
+# still boots; the reverse order would leave a kernel with no modules.
+echo ">> installing modules into /lib/modules/$KVER"
+rm -rf "/lib/modules/$KVER"
+cp -a "$PAYLOAD/lib/modules/$KVER" /lib/modules/ || die "could not copy modules for $KVER"
+chmod -R a+rX "/lib/modules/$KVER"
+depmod -a "$KVER" || echo "   (depmod failed - modules are installed but unindexed)"
 
 echo ">> installing kernel + dtb"
 cp "$PAYLOAD/zImage" "$BOOT/zImage"
 cp "$PAYLOAD/sun8i-h2-plus-wukongpi.dtb" "$BOOT/dtb/sun8i-h2-plus-wukongpi.dtb"
 cp "$PAYLOAD/config-$KVER" "$BOOT/config-$KVER" 2>/dev/null || true
 cp "$PAYLOAD/System.map-$KVER" "$BOOT/System.map-$KVER" 2>/dev/null || true
-
-echo ">> installing modules into /lib/modules/$KVER"
-rm -rf "/lib/modules/$KVER"
-cp -a "$PAYLOAD/lib/modules/$KVER" /lib/modules/
-chmod -R a+rX "/lib/modules/$KVER"
-depmod -a "$KVER"
 
 echo ">> installing XR819 boot-fallback guard"
 cat > /usr/local/sbin/xradio-bootguard.sh <<'EOS'
@@ -76,11 +95,16 @@ chmod 755 /usr/local/sbin/xradio-bootguard.sh
 cat > /usr/local/sbin/xradio-bootok.sh <<'EOS'
 #!/bin/sh
 # Mark the boot successful once the system has been up for 75s.
+# If the marker cannot be written (full or read-only rootfs) the guard would
+# blacklist WiFi on the next boot even though this boot was fine, so say so.
 STATE=/etc/wukongpi/xradio-boot.state
 CONF=/etc/modprobe.d/wukongpi-xradio.conf
 [ -f "$CONF" ] && exit 0
-mkdir -p /etc/wukongpi
-echo ok > "$STATE"
+mkdir -p /etc/wukongpi 2>/dev/null
+if ! echo ok > "$STATE" 2>/dev/null; then
+	logger -t xradio-bootok "cannot write $STATE - WiFi guard will trip on next boot"
+	exit 1
+fi
 sync
 EOS
 chmod 755 /usr/local/sbin/xradio-bootok.sh
@@ -152,10 +176,18 @@ fi
 cat > "$BOOT/rollback-6.18.sh" <<'EOF'
 #!/bin/sh
 # Restore the pre-6.18 kernel and reboot.
+# `[ -f x ] && cp` would abort the script under set -e when the first test
+# fails, so restore whatever exists independently.
 set -e
-[ -f /boot/zImage.pre-6.18 ] && cp -a /boot/zImage.pre-6.18 /boot/zImage
-[ -f /boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18 ] && \
-	cp -a /boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18 /boot/dtb/sun8i-h2-plus-wukongpi.dtb
+restored=0
+if [ -f /boot/zImage.pre-6.18 ]; then
+	cp -a /boot/zImage.pre-6.18 /boot/zImage && restored=1
+fi
+if [ -f /boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18 ]; then
+	cp -a /boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18 \
+	      /boot/dtb/sun8i-h2-plus-wukongpi.dtb && restored=1
+fi
+[ "$restored" = 1 ] || { echo "no *.pre-6.18 backup found in /boot" >&2; exit 1; }
 echo "restored; reboot to boot the old kernel"
 EOF
 chmod +x "$BOOT/rollback-6.18.sh"

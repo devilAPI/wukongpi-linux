@@ -28,7 +28,7 @@ kernel — is untouched.
 After boot, refresh the module index once:
 
 ```sh
-depmod -a 6.18.67
+depmod -a "$(ls /mnt/sd/lib/modules | head -1)"   # e.g. 6.18.71
 ```
 
 ## 2. Go back to the 5.15 kernel
@@ -45,13 +45,14 @@ sudo umount /mnt/sd
 
 ## 3. Fresh card — flash a known-good image
 
-`debian13-wukongpi-6.18-safe.img` is the original Debian 13 image with:
+`debian13-wukongpi-6.18-safe.img` is a locally archived Debian 13 image (WiFi
+blacklisted) kept outside this repository — it is not built by anything here.
+If you do not have it, flash any Debian 13 image for the board and install the
+release instead (`docs/INSTALL.md`), optionally with `XRADIO=0`:
 
-* 6.18.67 kernel + DTB + modules
-* `blacklist xradio_wlan`
-* `*.pre-6.18` backups and `/boot/rollback-6.18.sh`
-
-Flash it to a new card (balenaEtcher / `dd`), boot, then set up Pi-hole again.
+```sh
+sudo XRADIO=0 ./install.sh payload
+```
 
 ## 4. Serial console (best for debugging)
 

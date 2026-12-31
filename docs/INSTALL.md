@@ -15,22 +15,29 @@ kernel means replacing those two files plus `/lib/modules/<version>`.
 Copy `wukongpi-6.18-kernel.tar.gz` and `install.sh` to the Pi, then:
 
 ```sh
+mkdir -p payload
 tar xzf wukongpi-6.18-kernel.tar.gz -C payload
-sudo ./install.sh payload     # KVER=… only if you must override the payload
+sudo ./install.sh payload     # KVER=… only to override the payload
 sudo reboot
 ```
 
-`install.sh` takes the kernel version from `payload/lib/modules/<version>`, so a
-locally built kernel installs correctly without extra arguments; `KVER=` still
-overrides it.
+`install.sh` takes the kernel version from `payload/lib/modules/<version>` and
+refuses to guess if the payload carries more than one; `KVER=` still overrides it.
+Run behind `sudo env KVER=… ` if you do override, and note `sudo XRADIO=0` to
+blacklist the WiFi module.
 
 What the installer does:
 
-1. Backs up `zImage` → `/boot/zImage.pre-6.18`.
-2. Backs up the DTB → `/boot/sun8i-h2-plus-wukongpi.dtb.pre-6.18`.
+1. Backs up `zImage` → `/boot/zImage.pre-6.18` and the DTB → `/boot/dtb/…pre-6.18`.
+   These are written **once**; a second install never overwrites them, so 5.15
+   stays reachable.
+2. Replaces `/lib/modules/<version>` (6.18.71 for a release build) and runs
+   `depmod`. This happens *before* the kernel is touched, so a failed copy leaves
+   the working kernel in place.
 3. Copies the new `zImage`, DTB, `config-*`, `System.map-*`.
-4. Replaces `/lib/modules/<version>` (6.18.71 for a release build) and runs
-   `depmod`.
+4. Installs the XR819 boot guard (`/usr/local/sbin/xradio-boot{guard,ok}.sh`,
+   `xradio-bootguard.service`, `xradio-bootok.timer`) unless `XRADIO=0`.
+5. Sets `RuntimeWatchdogSec=15` in `/etc/systemd/system.conf` and re-execs systemd.
 5. Disables `wukongpi-expansion-overlays.service` — on 6.18 the expansion-board
    peripherals are enabled natively by the DTS, so the runtime configfs overlays
    must not be applied a second time.
@@ -43,7 +50,7 @@ uname -r                       # 6.18.71
 dmesg | grep -i xradio         # xradio driver probe
 ls /dev/lirc0                  # IR receiver from the interface board
 cat /proc/asound/cards         # "H3 Audio Codec"
-lsusb -t                       # 3 host controllers / 6 root hubs
+lsusb -t                       # 4 host controllers / 8 root hubs
 ip -br link                    # end0 + wlan0
 systemctl is-active pihole-FTL
 ```

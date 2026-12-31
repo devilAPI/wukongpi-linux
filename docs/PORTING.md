@@ -74,9 +74,11 @@ changes below bring it to 6.18. All of them are in
 
 ### MAC address handling
 
-The 5.13 rebase patch left a latent bug: it declared the MAC as a plain array
-but kept `if (!addr)`, which is always false, so a board without a DT
-`mac-address` would end up with `00:00:00:00:00:00`. Replaced with:
+`of_get_mac_address()` changed from returning a pointer to `int
+of_get_mac_address(struct device_node *np, u8 *addr)`. The vendored code
+(`main.c`) used the old pointer form and copied whatever it got back, so a board
+without a DT `mac-address` ended up with `00:00:00:00:00:00`. The patch uses the
+new form and falls back to a random address:
 
 ```c
 unsigned char addr[ETH_ALEN] = {0};
@@ -86,7 +88,25 @@ if (!is_valid_ether_addr(addr))
 	eth_random_addr(addr);
 ```
 
-## 3. Kernel config
+## 3. Driver bug fixes
+
+`patches/xradio-6.18-fixes.patch` carries the defects found reviewing the
+vendored driver — they are in the upstream snapshot, not in the port, and are
+kept separate so `vendor/` stays byte-identical to it. Summary (details in the
+patch header): off-by-one `if_id` bound that could index `vif_list[2]`, a pointer
+written over `struct xradio_vif.enabled`, `cancel_work_sync()` on the driver's
+own single-threaded workqueue (deadlock on disconnect), unvalidated beacon/TIM
+IE lengths, `BUG_ON()` in TX/GC paths, unbounded `wsm_len` underflow, a
+station-index-into-pointer-array bug in AP mode, `kfree()` of mac80211-owned
+vifs, and a probe that could not fail.
+
+Only two places changed cancellation semantics: `unjoin_work`,
+`multicast_start_work`, `scan_work` and `scan_restart_delayed` now use the
+non-blocking `cancel_work()`/`cancel_delayed_work()`. That is required (they run
+on the queue they are cancelling from) and safe: every one of those items
+re-checks `priv->join_status` under `conf_mutex` before touching hardware.
+
+## 4. Kernel config
 
 The board's `/boot/config-5.15.93-sunxi` was used as the base and migrated with
 `make olddefconfig`. Notes:
@@ -97,8 +117,20 @@ The board's `/boot/config-5.15.93-sunxi` was used as the base and migrated with
 * `olddefconfig` reports a handful of symbols that changed type between 5.15 and
   6.18 (`FB_BACKLIGHT`, `USB_FOTG210_HCD`, `FSCACHE`, `CRYPTO_LIB_CURVE25519_GENERIC`,
   `CRYPTO_LIB_POLY1305_GENERIC`); the values are re-derived automatically.
+* **`olddefconfig` silently drops symbols that no longer exist or whose gate is
+  unset.** Comparing `config/base.config` with the built `.config` shows ~270
+  enabled symbols that never make it into 6.18 — mostly Armbian/out-of-tree
+  (`88XXAU`, `AUFS_*`, `ARCH_HAS_*`), but the mechanism is invisible. One that
+  mattered: `CONFIG_MODULE_COMPRESS_XZ=y` has no effect because 6.18 gates it
+  behind `CONFIG_MODULE_COMPRESS`, which a 5.15 config never set — the lines were
+  removed rather than left to look effective. If a future symbol behaves
+  unexpectedly, diff the two files.
+* Deliberately left as-is for a headless Pi-hole: `DEVMEM` (no `STRICT_DEVMEM` on
+  ARM), `MAGIC_SYSRQ` (it is the recovery path documented in `docs/RECOVERY.md`),
+  `DEBUG_KERNEL`, `MODULE_SIG_ALL` without `MODULE_SIG_FORCE` (out-of-tree module
+  signing is not enforced), `IKCONFIG_PROC`.
 
-## 4. Boot loader
+## 5. Boot loader
 
 Unchanged. `boot.scr` loads `/boot/zImage` and
 `/boot/dtb/sun8i-h2-plus-wukongpi.dtb`, so installing the new kernel means

@@ -10,8 +10,16 @@ cd "$LINUX"
 
 # KVER must be the version the kernel actually reports, otherwise the module
 # tree is staged under the wrong /lib/modules name. LOCALVERSION= keeps
-# scripts/setlocalversion from appending "-dirty".
-KVER="${KVER:-$(make -s ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= kernelrelease)}"
+# scripts/setlocalversion from appending "-dirty". An explicit KVER (the
+# Makefile passes one) is checked, not trusted: a mismatched KVER silently
+# produces a payload whose module tree install.sh cannot find.
+built=$(make -s ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- LOCALVERSION= kernelrelease)
+if [ -n "${KVER:-}" ] && [ "$KVER" != "$built" ]; then
+	echo "!! KVER=$KVER but this tree build reports $built" >&2
+	echo "!! refusing to package a payload with a mismatched module tree" >&2
+	exit 1
+fi
+KVER="$built"
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/lib/modules"

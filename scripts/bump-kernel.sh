@@ -32,6 +32,19 @@ if [ "$OLD" = "$NEW" ]; then
 	exit 0
 fi
 
+# A point-release bump is mechanical; a series move is not. "6.18" is baked into
+# artifact and backup names the script does not touch (wukongpi-6.18-kernel.tar.gz,
+# zImage.pre-6.18, rollback-6.18.sh, patches/xradio-6.18-*.patch, Makefile clean
+# target), and the XR819 driver has to be re-ported to the new mac80211 API by
+# hand. Refuse rather than produce a 7.x kernel in a 6.18-named tarball.
+if [ "${OLD%.*}" != "${NEW%.*}" ]; then
+	echo "refusing a series move: $OLD -> $NEW" >&2
+	echo "6.18 is hardcoded in package.sh, install.sh, Makefile and patches/." >&2
+	echo "Do docs/PORTING.md first, then update those names by hand:" >&2
+	grep -rln '6\.18' --exclude-dir=.git --exclude-dir=linux . | sed 's/^/  /' >&2
+	exit 3
+fi
+
 # Files where the version is a *pin* or a description of the current build:
 # defaults, examples that must follow the pin, and the release-notes template
 # that ships with the next release.

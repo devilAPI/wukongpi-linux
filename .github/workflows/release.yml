@@ -29,6 +29,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the release tag matches the pinned kernel
+        run: |
+          set -eu
+          pinned=$(sed -n 's/^KV ?= v//p' Makefile | head -1)
+          want=${KV#v}
+          echo "tag/input: $want   Makefile pin: $pinned"
+          if [ "$want" != "$pinned" ]; then
+            echo "::error::$want would be published from a tree pinned to $pinned"
+            exit 1
+          fi
+
       - name: Install cross toolchain and build deps
         run: |
           sudo apt-get update
@@ -50,17 +61,6 @@ jobs:
 
       - name: Package payload
         run: KVER="${KV#v}" ./package.sh
-
-      # Best effort: also produce Debian packages for the kernel and headers.
-      # The tarball is the primary, always-published artifact.
-      - name: Build Debian packages (best effort)
-        continue-on-error: true
-        run: |
-          cd linux
-          make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- \
-            KDEB_PKGVERSION="${KV#v}-wukongpi" LOCALVERSION=-wukongpi \
-            bindeb-pkg -j"$(nproc)" || true
-          ls -lh ../linux-image-*.deb ../linux-headers-*.deb 2>/dev/null || true
 
       - name: Compose release notes
         id: notes
@@ -102,8 +102,6 @@ jobs:
           files: |
             wukongpi-6.18-kernel.tar.gz
             wukongpi-6.18-kernel.tar.gz.sha256
-            linux-image-*.deb
-            linux-headers-*.deb
           fail_on_unmatched_files: false
           draft: false
           prerelease: false

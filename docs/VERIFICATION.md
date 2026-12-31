@@ -8,7 +8,14 @@ Debian 13 (trixie), Pi-hole, Orange Pi Zero Interface expansion board.
 - Kernel, modules and DTB build against `v6.18.71` with
   `arm-linux-gnueabihf-gcc` (ARM GNU Toolchain 13.3.1 cross, host GCC 13.3;
   the 6.18.67 run used GCC 14.2). `xradio_wlan.ko` builds cleanly after
-  `patches/xradio-6.18-api.patch`, and the board DTB is produced by `dtbs`.
+  `patches/xradio-6.18-api.patch` **and** `patches/xradio-6.18-fixes.patch`
+  (both are applied by `build.sh`; it fails if either does not apply), and the
+  board DTB is produced by `dtbs`.
+- `dtbs_check` on `sun8i-h2-plus-wukongpi.dtb` reports one finding: the board
+  `compatible` (`wukong,wukongpi`) is not registered in
+  `Documentation/devicetree/bindings/arm/allwinner.yaml` /
+  `vendor-prefixes.yaml`, which only matters if the DTS is ever submitted
+  upstream.
 - `make kernelrelease` reports `6.18.71` — clean, without the `-dirty` suffix a
   git-cloned-with-edits tree adds. That matters: the payload stages modules in
   `lib/modules/6.18.71`, which is exactly the tree `install.sh` installs to and
@@ -27,7 +34,7 @@ Debian 13 (trixie), Pi-hole, Orange Pi Zero Interface expansion board.
 | WiFi | `xradio_wlan` binds on SDIO, `wlan0` present (if firmware loads) |
 | Expansion — IR | `/dev/lirc0`, `rc0`, `sunxi-ir` |
 | Expansion — audio | `/proc/asound/cards` shows `H3 Audio Codec` (capture + playback) |
-| Expansion — USB | 3 host controllers / 6 root hubs |
+| Expansion — USB | 4 host controllers / 8 root hubs |
 | Pi-hole | `pihole-FTL` active, DNS answers on port 53 v4+v6 |
 | Thermal | idle ≈ 40–50 °C, full load < 85 °C |
 | Stability | no oops/panic in `dmesg`, no ext4 errors, uptime grows |
@@ -54,7 +61,7 @@ and the output of `/boot/rollback-6.18.sh` documentation if you had to roll back
 | Pi-hole | `pihole-FTL` active, DNS answers (v4/v6) |
 | IR | `/dev/lirc0`, `rc0`, `sunxi-ir` — OK |
 | Audio | `H3 Audio Codec` soundcard — OK |
-| USB | 3 host controllers / 6 root hubs — OK |
+| USB | 4 host controllers / 8 root hubs — OK |
 | WiFi (xradio) | mac80211 alloc fixed, but probe hangs during SDIO/firmware init — **blacklisted** |
 | cpufreq | `performance` governor, 648/816/1008 MHz available |
 

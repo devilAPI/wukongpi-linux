@@ -62,9 +62,18 @@ See `docs/CARD-REPLACEMENT.md`.
   enabled never reaches the 75 s "ok" marker, the next boot automatically writes
   `blacklist xradio_wlan` and comes up on Ethernet.
 
+## Driver fixes applied on top of the port
+
+`patches/xradio-6.18-fixes.patch` (see `docs/PORTING.md` §3) fixes, among other
+things, the deadlock that could wedge `wlan0` on disconnect: `xradio_unjoin_work()`
+ran `cancel_work_sync()` on work queued to its own single-threaded workqueue.
+These fixes build cleanly and change no API; the on-hardware columns above were
+measured **before** they landed, so re-run the checklist on the next flash.
+
 ## Remaining polish
 
-* `xradio` logs some harmless `TXRX-WRN: received frame has no key status`
-  lines during association (driver verbosity, not functional).
+* `xradio` logs `TXRX-WRN: received frame has no key status` during association
+  (driver verbosity, not functional); it is rate-limited since the fixes patch
+  instead of printing once per frame.
 * Old 5.15 kernel + DTB stay on `/boot` as `*.pre-6.18` with
   `/boot/rollback-6.18.sh`.

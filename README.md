@@ -24,17 +24,20 @@ easier to keep current than the old framework.
 ## Quick start
 
 ```sh
-# 1. build (Debian 13-ish host with gcc-arm-linux-gnueabihf)
+# 1. build (Debian 13-ish host with gcc-arm-linux-gnueabihf, patch, bc, bison,
+#    flex, libssl-dev, libelf-dev, kmod, device-tree-compiler)
 ./build.sh            # -> linux/arch/arm/boot/zImage, dtb, modules
 ./package.sh          # -> wukongpi-6.18-kernel.tar.gz (+ sha256)
 
-# 2. install on the Pi
-tar xzf wukongpi-6.18-kernel.tar.gz -C payload
-sudo KVER=6.18.71 ./install.sh payload      # XRADIO=1 to keep WiFi enabled
+# 2. install on the Pi (run from the directory holding the tarball)
+tar xzf wukongpi-6.18-kernel.tar.gz -C payload   # mkdir -p payload first
+sudo ./install.sh payload            # KVER= comes from the payload
 sudo reboot
 ```
 
-The installer keeps `*.pre-6.18` backups and writes `/boot/rollback-6.18.sh`.
+`sudo XRADIO=0 ./install.sh payload` blacklists the WiFi module instead. The
+installer keeps `*.pre-6.18` backups (written once, never overwritten) and writes
+`/boot/rollback-6.18.sh`.
 
 ## Repository layout
 
@@ -43,10 +46,13 @@ The installer keeps `*.pre-6.18` backups and writes `/boot/rollback-6.18.sh`.
 | `dts/sun8i-h2-plus-wukongpi.dts` | board device tree (6.18 layout under `allwinner/`) |
 | `vendor/xradio/` | XR819 WiFi driver source (dbeinder/karabek_rebase) |
 | `patches/xradio-6.18-api.patch` | mac80211/timer/chanctx API fixes for 6.18 |
+| `patches/xradio-6.18-fixes.patch` | driver bug fixes (bounds, BUG_ON, probe/teardown, workqueue) |
 | `config/base.config` | kernel config migrated from the running 5.15 kernel |
 | `build.sh` | clone + patch + configure + cross-build |
 | `package.sh` | stage modules and produce the install tarball |
 | `install.sh` | on-device install with backup/rollback |
+| `scripts/bump-kernel.sh` | bump the pinned kernel version everywhere it matters |
+| `Makefile` | `make build` / `make package` / `make clean` wrappers |
 | `rescue/` | offline recovery scripts (disable WiFi / roll back kernel) |
 | `.github/workflows/` | CI build and tagged release |
 
