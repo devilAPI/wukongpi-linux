@@ -9,9 +9,14 @@
 # git, bison, flex, libssl-dev, libelf-dev, bc, kmod, device-tree-compiler.
 #
 #   KV=v6.18.71 ./build.sh
+#
+# KV may carry a package-revision suffix (v6.18.71-2): the kernel tag that gets
+# cloned is always the part before the dash, because the suffix only names this
+# repository's package revision, not an upstream tag.
 set -eu
 
 KV="${KV:-v6.18.71}"
+KTAG="${KV%%-*}"
 JOBS="${JOBS:-$(nproc)}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 LINUX="$ROOT/linux"
@@ -19,8 +24,8 @@ LINUX="$ROOT/linux"
 cd "$ROOT"
 
 if [ ! -d "$LINUX" ]; then
-	echo ">> cloning linux $KV"
-	git clone --depth 1 --branch "$KV" \
+	echo ">> cloning linux $KTAG"
+	git clone --depth 1 --branch "$KTAG" \
 		https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "$LINUX"
 fi
 
